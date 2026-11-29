@@ -43,12 +43,21 @@ export function PrepEditor({ block, day, onSaved, onCancel }: { block: LiftBlock
   const move = (i: number, d: -1 | 1) => setItems(x => { const y = [...x]; const j = i + d; if (j < 0 || j >= y.length) return y; [y[i], y[j]] = [y[j], y[i]]; return y; });
   const set = (i: number, patch: Partial<PrepItem>) => setItems(x => x.map((it, k) => (k === i ? { ...it, ...patch } : it)));
   const addEx = (e: Exercise) => { setItems(x => [...x, { name: e.name, exercise_id: e.id, video_url: e.video_url, dose: '' }]); setQ(''); };
-  const addText = () => { const t = text.trim(); if (!t) return; setItems(x => [...x, { name: t, exercise_id: null, video_url: null, dose: '' }]); setText(''); };
+  // a typed line that matches a Library name picks up that drill's video
+  const addText = () => {
+    const t = text.trim(); if (!t) return;
+    const hit = lib.find(e => e.active && (e.name.toLowerCase() === t.toLowerCase() || e.old_names.some(o => o.toLowerCase() === t.toLowerCase())));
+    setItems(x => [...x, hit ? { name: hit.name, exercise_id: hit.id, video_url: hit.video_url, dose: '' } : { name: t, exercise_id: null, video_url: null, dose: '' }]);
+    setText('');
+  };
+  const [openVid, setOpenVid] = useState<number | null>(null);
+  const badLink = (u: string | null) => !!u && !/^https?:\/\/\S+$/i.test(u.trim());
 
   const save = async () => {
     setBusy(true); setError(null);
     try {
-      await api.savePrep(block, day, items.map(i => ({ name: i.name.trim(), exercise_id: i.exercise_id, video_url: i.video_url, dose: i.dose?.trim() || null })).filter(i => i.name));
+      if (items.some(i => badLink(i.video_url))) { setError('Video links need to start with http:// or https://'); setBusy(false); return; }
+      await api.savePrep(block, day, items.map(i => ({ name: i.name.trim(), exercise_id: i.exercise_id, video_url: i.video_url?.trim() || null, dose: i.dose?.trim() || null })).filter(i => i.name));
       onSaved();
     } catch (e) { setError((e as Error).message); }
     setBusy(false);
@@ -57,12 +66,27 @@ export function PrepEditor({ block, day, onSaved, onCancel }: { block: LiftBlock
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {items.map((it, i) => (
-        <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <input className="input" style={{ flex: 2, height: 38, fontSize: 14, fontWeight: it.exercise_id ? 600 : 400 }} value={it.name} onChange={e => set(i, { name: e.target.value })} />
-          <input className="input" style={{ flex: 1, height: 38, fontSize: 14 }} placeholder="Sets/reps" value={it.dose ?? ''} onChange={e => set(i, { dose: e.target.value })} />
-          <button className="btn ghost small" onClick={() => move(i, -1)} aria-label="Move up">↑</button>
-          <button className="btn ghost small" onClick={() => move(i, 1)} aria-label="Move down">↓</button>
-          <button className="btn ghost small" onClick={() => setItems(x => x.filter((_, k) => k !== i))} aria-label="Remove">✕</button>
+        <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input className="input" style={{ flex: 2, height: 38, fontSize: 14, fontWeight: it.exercise_id ? 600 : 400 }} value={it.name} onChange={e => set(i, { name: e.target.value })} />
+            <input className="input" style={{ flex: 1, height: 38, fontSize: 14 }} placeholder="Sets/reps" value={it.dose ?? ''} onChange={e => set(i, { dose: e.target.value })} />
+            <button className={`btn ghost small prep-vid ${it.video_url ? 'has' : ''}`} onClick={() => setOpenVid(v => (v === i ? null : i))}
+              aria-label={it.video_url ? `Video link for ${it.name}` : `Add a video link for ${it.name}`}>{it.video_url ? '▶ Video' : '+ Video'}</button>
+            <button className="btn ghost small" onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+            <button className="btn ghost small" onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+            <button className="btn ghost small" onClick={() => setItems(x => x.filter((_, k) => k !== i))} aria-label="Remove">✕</button>
+          </div>
+          {openVid === i && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', paddingLeft: 4 }}>
+              <input className="input" style={{ flex: 1, height: 38, fontSize: 14 }} type="url" inputMode="url" autoFocus
+                placeholder="Paste a video link (YouTube, Instagram, Drive…)" value={it.video_url ?? ''}
+                // a link typed here is this drill's own link, so the Library's video no longer replaces it
+                onChange={e => set(i, { video_url: e.target.value, exercise_id: null })} />
+              {it.video_url && !badLink(it.video_url) && <a className="small" href={it.video_url.trim()} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>Open ↗</a>}
+              {it.video_url && <button className="btn ghost small" onClick={() => set(i, { video_url: null, exercise_id: null })}>Clear</button>}
+            </div>
+          )}
+          {openVid === i && badLink(it.video_url) && <span className="small" style={{ color: 'var(--red)', paddingLeft: 4 }}>Links start with http:// or https://</span>}
         </div>
       ))}
       {!items.length && <div className="small muted">No drills yet. Add from the Library or type a line.</div>}
@@ -87,7 +111,7 @@ export function PrepEditor({ block, day, onSaved, onCancel }: { block: LiftBlock
         <button className="btn ghost" onClick={onCancel}>Cancel</button>
         <button className="btn" style={{ flex: 1 }} disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save Lifting Prep'}</button>
       </div>
-      <span className="small muted">Changes show for every athlete on this block day.</span>
+      <span className="small muted">Drills picked from the Library bring their video automatically. Tap “+ Video” on any line to paste your own link. Changes show for every athlete on this block day.</span>
     </div>
   );
 }

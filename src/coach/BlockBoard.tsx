@@ -72,7 +72,7 @@ export function BlockBoard({ me, block, onChanged }: { me: Person; block: LiftBl
       <div className="board" style={{ gridTemplateColumns: `repeat(${Math.max(block.days.length, 1)}, minmax(230px, 1fr))` }}>
         {!block.days.length && <div className="small muted">No lift days yet. Tap “+ Add a lift day”.</div>}
         {block.days.map(d => {
-          const prep = [...(d.prep?.items ?? []).map(i => i.dose ? `${i.name} ${i.dose}` : i.name), ...(d.warmup ? [d.warmup] : [])];
+          const prep = [...(d.prep?.items ?? []).map(i => `${i.video_url ? '▶ ' : ''}${i.dose ? `${i.name} ${i.dose}` : i.name}`), ...(d.warmup ? [d.warmup] : [])];
           const sprints = (d.sprints ?? []).filter(Boolean);
           return (
             <div key={d.id} className="board-col">
@@ -120,6 +120,7 @@ export function BlockBoard({ me, block, onChanged }: { me: Person; block: LiftBl
           <div className="board-sheet card" role="dialog" aria-modal="true">
             {sheet.kind === 'ex' && <AllWeeksEditor key={sheet.ex?.id ?? 'new'} block={block} day={sheetDay} ex={sheet.ex} library={library} onCancel={() => setSheet(null)} onSaved={done} />}
             {sheet.kind === 'day' && <DaySettings block={block} day={sheetDay} onCancel={() => setSheet(null)} onSaved={done} />}
+            {sheet.kind === 'prep' && <b style={{ fontSize: 18 }}>{WEEKDAY_LONG[sheetDay.weekday]} · Lifting Prep</b>}
             {sheet.kind === 'prep' && <PrepEditor key={sheetDay.id} block={block} day={sheetDay} onCancel={() => setSheet(null)} onSaved={() => done('Lifting Prep saved.')} />}
           </div>
         </div>

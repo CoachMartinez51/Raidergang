@@ -417,3 +417,5 @@ select.input option { background: var(--card); }
 .assign-step-num { width: 28px; height: 28px; border-radius: 50%; background: var(--gold); color: #111; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .assign-step-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .assign-step-body h4 { margin: 2px 0 0; font-size: 16px; }
+.prep-vid { white-space: nowrap; }
+.prep-vid.has { color: var(--green-text); border-color: var(--green-text); }
