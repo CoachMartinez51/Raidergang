@@ -21,12 +21,25 @@ export interface Person {
   goods_note: string | null;
   /** Average fall fastball (mph); drives the throwing intensity ranges. Set from the Throwing tab. */
   throw_velo?: number | null;
+  /** Set when a coach taps "Ask again" for the 11 AM reminder */
+  push_ask_again_at?: string | null;
 }
 
-export type PersonDraft = Omit<Person, 'id' | 'auth_user_id' | 'first_signed_in_at' | 'throw_velo'>;
+export type PersonDraft = Omit<Person, 'id' | 'auth_user_id' | 'first_signed_in_at' | 'throw_velo' | 'push_ask_again_at'>;
 
 export interface Group { id: string; name: string; }
 export interface Membership { group_id: string; person_id: string; }
+
+/** A short note from a coach shown at the top of every athlete's Today. */
+export interface Announcement {
+  id: string;
+  body: string;
+  starts_on: string;
+  ends_on: string;
+  active: boolean;
+  created_at: string;
+  created_by: string | null;
+}
 
 export interface Goal {
   id: string;

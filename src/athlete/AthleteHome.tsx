@@ -13,6 +13,7 @@ import { dayChip, PLYO_LABEL } from '../lib/throwing';
 import { MyVideos } from '../ui/Videos';
 import { MedalTeaser, Medalists, SprintCard, TrophyCase } from '../ui/Sprints';
 import { ReminderCard } from '../ui/Reminders';
+import { AnnouncementBanner } from '../ui/Announcements';
 import { ProgressTab } from './Progress';
 
 type Tab = 'today' | 'throw' | 'lift' | 'me';
@@ -48,8 +49,9 @@ export function AthleteHome({ me, preview }: { me: Person; preview?: { onExit: (
       <div className="content">
         {tab === 'today' && (
           <>
+            <AnnouncementBanner day={today} />
             <CheckinCard me={me} day={today} onSaved={() => setVersion(v => v + 1)} />
-            <ReminderCard />
+            <ReminderCard me={me} />
             <Agenda key={version} me={me} go={go} />
             {me.is_pitcher && <Objectives me={me} />}
             <MedalTeaser me={me} onOpen={() => go('me#medalists')} />

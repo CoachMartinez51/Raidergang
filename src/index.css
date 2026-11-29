@@ -419,3 +419,9 @@ select.input option { background: var(--card); }
 .assign-step-body h4 { margin: 2px 0 0; font-size: 16px; }
 .prep-vid { white-space: nowrap; }
 .prep-vid.has { color: var(--green-text); border-color: var(--green-text); }
+
+/* Announcements */
+.announce { display: flex; flex-direction: column; gap: 6px; }
+.announce-item { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; background: var(--goldsoft, #241F12); border-left: 3px solid var(--gold); border-radius: 10px; padding: 9px 12px; }
+.announce-tag { font-size: 11px; font-weight: 700; letter-spacing: .3px; color: var(--gold); text-transform: uppercase; }
+.announce-body { font-size: 14.5px; line-height: 1.4; white-space: pre-wrap; flex-basis: 100%; }

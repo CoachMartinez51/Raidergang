@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { NewThrowLog, ThrowAssignment, ThrowDay, ThrowDayDraft, ThrowLog, ThrowProgram } from './throwing';
-import type { Category, Checkin, GoodsItem, GoodsSection, Drill, DrillDraft, Exercise, ExerciseDraft, Goal, GoalKind, Group, LibrarySync, Membership, NewGoodsItem, Person, PersonDraft, Video, VideoPatch } from './types';
+import type { Announcement, Category, Checkin, GoodsItem, GoodsSection, Drill, DrillDraft, Exercise, ExerciseDraft, Goal, GoalKind, Group, LibrarySync, Membership, NewGoodsItem, Person, PersonDraft, Video, VideoPatch } from './types';
 import { demoApi } from './demo';
 import { addDays, isoDay } from './dates';
 import type { SprintResult, SprintSession, SprintType, SpotlightRow } from './sprints';
@@ -90,6 +90,16 @@ export interface Api {
   savePushSubscription(endpoint: string, p256dh: string, auth: string, userAgent: string): Promise<void>;
   sendTestPush(): Promise<void>;
   pushStatus(): Promise<{ athletes: number; with_reminders: number } | null>;
+  /** Ids of athletes with the reminder on (coaches). */
+  pushPeople(): Promise<string[]>;
+  /** Does the signed-in person have a phone saved for reminders? */
+  pushMine(): Promise<boolean>;
+  /** Put the "turn on reminders" card back on an athlete's Today. */
+  pushAskAgain(personId: string): Promise<void>;
+  /** Announcements showing on `day` (athletes), or everything from the last 2 weeks on (coaches: day = null). */
+  announcements(day: string | null): Promise<Announcement[]>;
+  postAnnouncement(body: string, startsOn: string, endsOn: string): Promise<void>;
+  removeAnnouncement(id: string): Promise<void>;
   /** Undo a remove / clear. */
   restoreGoods(ids: string[]): Promise<number>;
 
@@ -375,6 +385,27 @@ function liveApi(sb: SupabaseClient): Api {
       if (r.error) return null; // not set up yet
       return (r.data as { athletes: number; with_reminders: number }[])[0] ?? null;
     },
+    async pushPeople() {
+      const r = await sb.rpc('push_people');
+      if (r.error) return [];
+      return (r.data as (string | { push_people: string })[]).map(x => (typeof x === 'string' ? x : x.push_people));
+    },
+    async pushMine() { const r = await sb.rpc('push_mine'); return r.error ? true : !!r.data; },
+    async pushAskAgain(personId) { must(await sb.rpc('push_ask_again', { p_person: personId })); },
+    async announcements(day) {
+      let q = sb.from('announcements').select('*').eq('active', true);
+      q = day ? q.lte('starts_on', day).gte('ends_on', day) : q.gte('ends_on', addDays(isoDay(), -14));
+      const r = await q.order('created_at', { ascending: false }).limit(20);
+      if (r.error) return []; // table not set up yet
+      return r.data as Announcement[];
+    },
+    async postAnnouncement(body, startsOn, endsOn) {
+      must(await sb.from('announcements').insert({ body: body.trim(), starts_on: startsOn, ends_on: endsOn }).select('id'));
+    },
+    async removeAnnouncement(id) {
+      const rows = must(await sb.from('announcements').update({ active: false }).eq('id', id).select('id')) as { id: string }[];
+      if (!rows.length) throw new Error('Not removed: you have view-only access.');
+    },
     async restoreGoods(ids) {
       let n = 0;
       for (let i = 0; i < ids.length; i += 100) {
@@ -431,7 +462,7 @@ export function setPreviewing(on: boolean) { previewing = on; }
 const WRITES = new Set<string>([
   'signOut', 'addPerson', 'updatePerson', 'createGroup', 'setGroups', 'addGoal', 'saveCheckin',
   'savePrep', 'updateBlockDay', 'updateBlockExercise', 'addBlockExercise', 'removeBlockExercise', 'assignBlock', 'endAssignment', 'copyBlock', 'addBlockDay', 'updateBlock', 'deleteBlock', 'setRehab', 'logSet', 'saveExercise', 'saveDrill',
-  'updateVideo', 'rematchVideos', 'logSprint', 'removeSprint', 'prescribeGoods', 'removeGoods', 'clearGoods', 'restoreGoods', 'savePushSubscription', 'sendTestPush', 'saveThrowDay', 'copyThrowProgram', 'logThrow', 'setThrowProgram', 'setThrowVelo',
+  'updateVideo', 'rematchVideos', 'logSprint', 'removeSprint', 'prescribeGoods', 'removeGoods', 'clearGoods', 'restoreGoods', 'savePushSubscription', 'sendTestPush', 'pushAskAgain', 'postAnnouncement', 'removeAnnouncement', 'saveThrowDay', 'copyThrowProgram', 'logThrow', 'setThrowProgram', 'setThrowVelo',
 ]);
 const fakeSaved = (row: object) => ({
   id: `preview-${Math.random().toString(36).slice(2)}`, created_at: new Date().toISOString(),

@@ -44,3 +44,12 @@ export async function turnOnReminders(): Promise<void> {
   await api.savePushSubscription(j.endpoint!, j.keys!.p256dh, j.keys!.auth, navigator.userAgent);
   await api.sendTestPush();
 }
+
+/** Re-save this phone's existing subscription (no prompt). Used when the server lost it. */
+export async function resyncReminders(): Promise<void> {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager.getSubscription();
+  if (!sub) throw new Error('Reminders are off on this phone. Tap Turn on.');
+  const j = sub.toJSON();
+  await api.savePushSubscription(j.endpoint!, j.keys!.p256dh, j.keys!.auth, navigator.userAgent);
+}

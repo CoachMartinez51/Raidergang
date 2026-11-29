@@ -124,6 +124,7 @@ export function PersonEditor({ me, person, data, onClose, onSaved }: {
             <input className="input" disabled={ro} value={d.trackman_pitcher_id ?? ''} onChange={e => set('trackman_pitcher_id', e.target.value)} />
           </label>
         </div>
+        {!isNew && !person!.is_coach && <ReminderRow person={person!} canEdit={!ro} />}
 
         <div className="card">
           <span className="small muted">Athlete roles</span>
@@ -214,6 +215,32 @@ export function PersonEditor({ me, person, data, onClose, onSaved }: {
           <GoodsCard personId={person!.id} note={d.goods_note} editable={!ro} />
         </>}
       </div>
+    </div>
+  );
+}
+
+/** 11 AM reminder status for one athlete, with "Ask again" to put the turn-on card back on his Today. */
+function ReminderRow({ person, canEdit }: { person: Person; canEdit: boolean }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [asked, setAsked] = useState(person.push_ask_again_at ?? null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api.pushPeople().then(ids => setOn(ids.includes(person.id))).catch(() => setOn(null)); }, [person.id]);
+  const ask = async () => {
+    setError(null);
+    try { await api.pushAskAgain(person.id); setAsked(new Date().toISOString()); }
+    catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <div className="card" style={{ gap: 6 }}>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <span><b>🔔 11 AM reminder</b> · {on === null ? '…' : on ? <span style={{ color: 'var(--green-text)' }}>On ✓</span> : <span className="muted">Not turned on</span>}</span>
+        {canEdit && <button className="btn ghost small" style={{ marginLeft: 'auto' }} onClick={ask}>{asked ? 'Ask again ✓' : 'Ask him again'}</button>}
+      </div>
+      <span className="small muted">
+        {asked ? `Asked ${new Date(asked).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. The reminder card is back at the top of his Today until he turns it on${on ? ' or taps “Got it” (he can send himself a test)' : ''}.`
+          : 'Ask again puts the “turn on the 11 AM reminder” card back on his Today, even if he tapped Not now.'}
+      </span>
+      {error && <span className="small" style={{ color: 'var(--red)' }}>{error}</span>}
     </div>
   );
 }

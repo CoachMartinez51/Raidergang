@@ -3,7 +3,7 @@ import { computeSessions, computeSpotlight, type SprintResult } from './sprints'
 // app is connected to Supabase. Nothing here leaves the device.
 import type { Api } from './api';
 import type { Assignment, BlockExercise, LiftBlock, RehabSwitch, SetLog } from './lifts';
-import type { Category, Checkin, GoodsItem, Drill, Exercise, Goal, Group, Membership, Person } from './types';
+import type { Announcement, Category, Checkin, GoodsItem, Drill, Exercise, Goal, Group, Membership, Person } from './types';
 import { addDays, isoDay } from './dates';
 import { KINDS, type ThrowDay, type ThrowKind, type ThrowLog, type ThrowProgram } from './throwing';
 
@@ -13,7 +13,7 @@ const now = () => new Date().toISOString();
 
 interface Db { people: Person[]; groups: Group[]; members: Membership[]; goals: Goal[]; checkins: Checkin[]; session: string | null;
   categories?: Category[]; exercises?: Exercise[]; drills?: Drill[];
-  assignments?: Assignment[]; rehab?: RehabSwitch[]; setLogs?: SetLog[]; sprints?: SprintResult[]; }
+  assignments?: Assignment[]; rehab?: RehabSwitch[]; setLogs?: SetLog[]; announcements?: Announcement[]; sprints?: SprintResult[]; }
 
 let blocksCache: LiftBlock[] | null = null;
 async function demoBlocks(): Promise<LiftBlock[]> {
@@ -240,6 +240,17 @@ export function demoApi(): Api & { signInAs(email: string): void; demoAccounts()
     async pushPublicKey() { return null; },
     async savePushSubscription() { /* demo */ },
     async sendTestPush() { /* demo */ },
+    async pushPeople() { return []; },
+    async pushMine() { return true; },
+    async pushAskAgain(personId) { const d = load(); const p = d.people.find(x => x.id === personId); if (p) p.push_ask_again_at = new Date().toISOString(); save(d); },
+    async announcements(day) {
+      const all = (load().announcements ?? []).filter(a => a.active);
+      return (day ? all.filter(a => a.starts_on <= day && a.ends_on >= day) : all).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    async postAnnouncement(body, startsOn, endsOn) {
+      const d = load(); d.announcements = [...(d.announcements ?? []), { id: uid(), body: body.trim(), starts_on: startsOn, ends_on: endsOn, active: true, created_at: new Date().toISOString(), created_by: null }]; save(d);
+    },
+    async removeAnnouncement(id) { const d = load(); (d.announcements ?? []).forEach(a => { if (a.id === id) a.active = false; }); save(d); },
     async pushStatus() { return { athletes: load().people.filter(p => p.active && !p.is_coach).length, with_reminders: 0 }; },
     async restoreGoods(ids) { ids.forEach(i => goodsGone.delete(i)); return ids.length; },
     async listBlocks() { return structuredClone(await demoBlocks()); },

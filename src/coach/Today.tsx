@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AnnouncementComposer } from '../ui/Announcements';
 import { api } from '../lib/api';
 import { isoDay, prettyDay } from '../lib/dates';
 import { scheduleFor, setHasValue, type Assignment, type LiftBlock, type SetLog } from '../lib/lifts';
@@ -68,6 +69,7 @@ export function CoachToday({ me, data, onOpen, go }: {
   return (
     <>
       <div className="row"><h2 style={{ margin: 0, fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 22 }}>{prettyDay(today, { weekday: 'long', month: 'short', day: 'numeric' })}</h2></div>
+      <AnnouncementComposer me={me} people={data.people} />
       <div className="stat-row">
         <Stat n={athletes.length - notIn.length} of={athletes.length} label="checked in" />
         <Stat n={liftedN} of={lifting.length} label="lifted" />
