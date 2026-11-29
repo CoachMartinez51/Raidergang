@@ -3,7 +3,7 @@ import { computeSessions, computeSpotlight, type SprintResult } from './sprints'
 // app is connected to Supabase. Nothing here leaves the device.
 import type { Api } from './api';
 import type { Assignment, BlockExercise, LiftBlock, RehabSwitch, SetLog } from './lifts';
-import type { Announcement, Category, Checkin, GoodsItem, Drill, Exercise, Goal, Group, Membership, Person } from './types';
+import type { Announcement, SwapRequest, Category, Checkin, GoodsItem, Drill, Exercise, Goal, Group, Membership, Person } from './types';
 import { addDays, isoDay } from './dates';
 import { KINDS, type ThrowDay, type ThrowKind, type ThrowLog, type ThrowProgram } from './throwing';
 
@@ -13,7 +13,7 @@ const now = () => new Date().toISOString();
 
 interface Db { people: Person[]; groups: Group[]; members: Membership[]; goals: Goal[]; checkins: Checkin[]; session: string | null;
   categories?: Category[]; exercises?: Exercise[]; drills?: Drill[];
-  assignments?: Assignment[]; rehab?: RehabSwitch[]; setLogs?: SetLog[]; announcements?: Announcement[]; sprints?: SprintResult[]; }
+  assignments?: Assignment[]; rehab?: RehabSwitch[]; setLogs?: SetLog[]; announcements?: Announcement[]; swaps?: SwapRequest[]; sprints?: SprintResult[]; }
 
 let blocksCache: LiftBlock[] | null = null;
 async function demoBlocks(): Promise<LiftBlock[]> {
@@ -254,10 +254,25 @@ export function demoApi(): Api & { signInAs(email: string): void; demoAccounts()
     async pushStatus() { return { athletes: load().people.filter(p => p.active && !p.is_coach).length, with_reminders: 0 }; },
     async restoreGoods(ids) { ids.forEach(i => goodsGone.delete(i)); return ids.length; },
     async listBlocks() { return structuredClone(await demoBlocks()); },
-    async copyBlock(blockId, name) {
+    async createBlock(name, weeks, opts) {
+      const all = await demoBlocks(); const id = uid();
+      all.push({ id, name: name.trim(), notes: null, weeks, date_moves: [], archived: false, is_template: !!opts?.template, days: [] } as unknown as LiftBlock);
+      return id;
+    },
+    async swapRequests({ open, personId }) {
+      return (load().swaps ?? []).filter(r => (!open || !r.resolved_at) && (!personId || r.person_id === personId)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+    async askSwap(r) {
+      const d = load(); d.swaps = [...(d.swaps ?? []), { id: uid(), person_id: d.people.find(p => p.email === d.session)?.id ?? d.people.find(p => !p.is_coach)!.id, created_at: new Date().toISOString(), resolved_at: null, resolved_by: null, coach_reply: null, ...r }]; save(d);
+    },
+    async resolveSwap(id, reply) { const d = load(); (d.swaps ?? []).forEach(r => { if (r.id === id) { r.resolved_at = new Date().toISOString(); r.coach_reply = reply; } }); save(d); },
+    async markAnnouncementsSeen() { /* demo */ },
+    async announcementReads() { return []; },
+    async checkinsBetween(from, to) { return currentOf(load().checkins).filter(c => c.checkin_date >= from && c.checkin_date <= to); },
+    async copyBlock(blockId, name, opts) {
       const all = await demoBlocks();
       const b = all.find(x => x.id === blockId); if (!b) throw new Error('No such block');
-      const c = structuredClone(b); c.id = uid(); c.name = name;
+      const c = structuredClone(b); c.id = uid(); c.name = name; c.is_template = !!opts?.template; c.archived = false;
       for (const d of c.days) { d.id = uid(); d.block_id = c.id; for (const e of d.exercises) { e.id = uid(); e.block_day_id = d.id; } }
       all.push(c); return c.id;
     },

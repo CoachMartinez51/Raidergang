@@ -425,3 +425,15 @@ select.input option { background: var(--card); }
 .announce-item { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; background: var(--goldsoft, #241F12); border-left: 3px solid var(--gold); border-radius: 10px; padding: 9px 12px; }
 .announce-tag { font-size: 11px; font-weight: 700; letter-spacing: .3px; color: var(--gold); text-transform: uppercase; }
 .announce-body { font-size: 14.5px; line-height: 1.4; white-space: pre-wrap; flex-basis: 100%; }
+
+/* Swap requests */
+.swap-box { display: flex; flex-direction: column; gap: 8px; background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; padding: 10px; }
+.swap-status { color: var(--gold); }
+.swap-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
+.swap-row:first-of-type { border-top: none; }
+/* Weekly summary + heads-up */
+.week-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.week-sum > div { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.week-sum b { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; }
+.heads-up-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
+.heads-up-row:first-of-type { border-top: none; }

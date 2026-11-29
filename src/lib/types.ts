@@ -41,6 +41,21 @@ export interface Announcement {
   created_by: string | null;
 }
 
+/** An athlete asking for a different exercise (pain, no equipment…). */
+export interface SwapRequest {
+  id: string;
+  person_id: string;
+  block_exercise_id: string | null;
+  exercise_name: string;
+  for_date: string;
+  reason: 'pain' | 'equipment' | 'other';
+  note: string | null;
+  created_at: string;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  coach_reply: string | null;
+}
+
 export interface Goal {
   id: string;
   person_id: string;

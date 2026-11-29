@@ -8,7 +8,9 @@ import { ErrorMsg } from './common';
 /** Athlete Today: the coach's note(s) for today. Small; nothing shows when there isn't one. */
 export function AnnouncementBanner({ day }: { day: string }) {
   const [list, setList] = useState<Announcement[]>([]);
-  useEffect(() => { api.announcements(day).then(setList).catch(() => setList([])); }, [day]);
+  useEffect(() => {
+    api.announcements(day).then(l => { setList(l); if (l.length) api.markAnnouncementsSeen(l.slice(0, 3).map(a => a.id)).catch(() => {}); }).catch(() => setList([]));
+  }, [day]);
   if (!list.length) return null;
   return (
     <div className="announce" role="status">
@@ -36,7 +38,13 @@ export function AnnouncementComposer({ me, people }: { me: Person; people: Perso
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sure, setSure] = useState<string | null>(null);
-  const load = () => api.announcements(null).then(setList).catch(() => setList([]));
+  const [reads, setReads] = useState<{ announcement_id: string; person_id: string }[]>([]);
+  const [showWho, setShowWho] = useState<string | null>(null);
+  const load = () => api.announcements(null).then(async l => {
+    setList(l);
+    setReads(await api.announcementReads(l.filter(a => a.ends_on >= today).map(a => a.id)).catch(() => []));
+  }).catch(() => setList([]));
+  const athletes = people.filter(p => p.active && !p.is_coach);
   useEffect(() => { load(); }, []);
 
   const sunday = addDays(today, 7 - isoWeekday(today));
@@ -72,6 +80,19 @@ export function AnnouncementComposer({ me, people }: { me: Person; people: Perso
           <span className="announce-tag">{when(a)} · {who(a.created_by)}</span>
           <span className="announce-body" style={{ flex: 1 }}>{a.body}</span>
           {me.coach_can_edit && <button className="btn ghost small" onClick={() => remove(a.id)}>{sure === a.id ? 'Take down?' : 'Remove'}</button>}
+          {a.starts_on <= today && (() => {
+            const seen = new Set(reads.filter(r => r.announcement_id === a.id).map(r => r.person_id));
+            const n = athletes.filter(p => seen.has(p.id)).length;
+            const notYet = athletes.filter(p => !seen.has(p.id));
+            return (
+              <div style={{ flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <button className="link-btn small" style={{ alignSelf: 'flex-start' }} onClick={() => setShowWho(w => (w === a.id ? null : a.id))}>
+                  👀 Seen by {n} of {athletes.length}{notYet.length ? (showWho === a.id ? ' ▾' : ' ▸') : ' ✓'}
+                </button>
+                {showWho === a.id && notYet.length > 0 && <span className="small muted">Not yet: {notYet.map(p => `${p.first_name} ${p.last_name}`).join(', ')}</span>}
+              </div>
+            );
+          })()}
         </div>
       ))}
       {me.coach_can_edit && (

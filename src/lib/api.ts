@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { NewThrowLog, ThrowAssignment, ThrowDay, ThrowDayDraft, ThrowLog, ThrowProgram } from './throwing';
-import type { Announcement, Category, Checkin, GoodsItem, GoodsSection, Drill, DrillDraft, Exercise, ExerciseDraft, Goal, GoalKind, Group, LibrarySync, Membership, NewGoodsItem, Person, PersonDraft, Video, VideoPatch } from './types';
+import type { Announcement, SwapRequest, Category, Checkin, GoodsItem, GoodsSection, Drill, DrillDraft, Exercise, ExerciseDraft, Goal, GoalKind, Group, LibrarySync, Membership, NewGoodsItem, Person, PersonDraft, Video, VideoPatch } from './types';
 import { demoApi } from './demo';
 import { addDays, isoDay } from './dates';
 import type { SprintResult, SprintSession, SprintType, SpotlightRow } from './sprints';
@@ -33,6 +33,8 @@ export interface Api {
   saveCheckin(c: Pick<Checkin, 'person_id' | 'checkin_date' | 'bodyweight' | 'readiness' | 'note'>): Promise<Checkin>;
   checkinsOn(day: string): Promise<Checkin[]>;
   checkinHistory(personId: string, days: number): Promise<Checkin[]>;
+  /** Everyone's check-ins between two dates (coaches). */
+  checkinsBetween(from: string, to: string): Promise<Checkin[]>;
 
   currentGoods(personId: string): Promise<GoodsItem[]>;
 
@@ -54,7 +56,16 @@ export interface Api {
   /** Delete a block for good. Refused once any athlete has logged a set on it (archive it instead). */
   deleteBlock(id: string): Promise<void>;
   /** Copy a whole lift block (days + exercises) under a new name. Returns the new block id. */
-  copyBlock(blockId: string, name: string): Promise<string>;
+  copyBlock(blockId: string, name: string, opts?: { template?: boolean }): Promise<string>;
+  /** A new empty block (add lift days on the board). Returns its id. */
+  createBlock(name: string, weeks: number, opts?: { template?: boolean }): Promise<string>;
+  /** Swap requests: open ones (coaches), or one athlete's. */
+  swapRequests(opts: { open?: boolean; personId?: string }): Promise<SwapRequest[]>;
+  askSwap(r: { block_exercise_id: string | null; exercise_name: string; for_date: string; reason: SwapRequest['reason']; note: string | null }): Promise<void>;
+  resolveSwap(id: string, reply: string | null): Promise<void>;
+  /** Announcement "seen by" */
+  markAnnouncementsSeen(ids: string[]): Promise<void>;
+  announcementReads(ids: string[]): Promise<{ announcement_id: string; person_id: string }[]>;
   rehabSwitches(personId: string | null): Promise<RehabSwitch[]>;
   setRehab(personId: string, blockExerciseId: string, on: boolean): Promise<void>;
   setLogs(opts: { personId?: string; from: string; to: string; blockExerciseIds?: string[] }): Promise<SetLog[]>;
@@ -195,6 +206,9 @@ function liveApi(sb: SupabaseClient): Api {
     async checkinsOn(day) {
       return must(await sb.from('current_checkins').select('*').eq('checkin_date', day)) as Checkin[];
     },
+    async checkinsBetween(from, to) {
+      return must(await sb.from('current_checkins').select('*').gte('checkin_date', from).lte('checkin_date', to)) as Checkin[];
+    },
     async checkinHistory(personId, days) {
       const since = addDays(isoDay(), -days);
       return must(await sb.from('current_checkins').select('*').eq('person_id', personId)
@@ -280,9 +294,32 @@ function liveApi(sb: SupabaseClient): Api {
       const rows = must(await sb.from('lift_blocks').delete().eq('id', id).select('id')) as { id: string }[];
       if (!rows.length) throw new Error('Not deleted: you have view-only access.');
     },
-    async copyBlock(blockId, name) {
+    async createBlock(name, weeks, opts) {
+      const nb = must(await sb.from('lift_blocks').insert({ name: name.trim(), weeks, ...(opts?.template ? { is_template: true } : {}) }).select('id').single()) as { id: string };
+      return nb.id;
+    },
+    async swapRequests({ open, personId }) {
+      let q = sb.from('swap_requests').select('*');
+      if (open) q = q.is('resolved_at', null);
+      if (personId) q = q.eq('person_id', personId);
+      const r = await q.order('created_at', { ascending: false }).limit(100);
+      if (r.error) return []; // not set up yet
+      return r.data as SwapRequest[];
+    },
+    async askSwap(r) { must(await sb.from('swap_requests').insert(r).select('id')); },
+    async resolveSwap(id, reply) {
+      const rows = must(await sb.from('swap_requests').update({ resolved_at: new Date().toISOString(), coach_reply: reply?.trim() || null }).eq('id', id).select('id')) as { id: string }[];
+      if (!rows.length) throw new Error('Not saved: you have view-only access.');
+    },
+    async markAnnouncementsSeen(ids) { if (ids.length) await sb.rpc('mark_announcements_seen', { p_ids: ids }); },
+    async announcementReads(ids) {
+      if (!ids.length) return [];
+      const r = await sb.from('announcement_reads').select('announcement_id, person_id').in('announcement_id', ids);
+      return r.error ? [] : r.data as { announcement_id: string; person_id: string }[];
+    },
+    async copyBlock(blockId, name, opts) {
       const b = must(await sb.from('lift_blocks').select('*').eq('id', blockId).single()) as Record<string, unknown>;
-      const nb = must(await sb.from('lift_blocks').insert({ name, notes: b.notes, weeks: b.weeks, date_moves: b.date_moves }).select('id').single()) as { id: string };
+      const nb = must(await sb.from('lift_blocks').insert({ name, notes: b.notes, weeks: b.weeks, date_moves: b.date_moves, ...(opts?.template ? { is_template: true } : {}) }).select('id').single()) as { id: string };
       const days = must(await sb.from('block_days').select('*').eq('block_id', blockId)) as Record<string, unknown>[];
       for (const d of days) {
         const { id: oldDay, block_id: _b, ...dayRest } = d;
@@ -461,7 +498,7 @@ let previewing = false;
 export function setPreviewing(on: boolean) { previewing = on; }
 const WRITES = new Set<string>([
   'signOut', 'addPerson', 'updatePerson', 'createGroup', 'setGroups', 'addGoal', 'saveCheckin',
-  'savePrep', 'updateBlockDay', 'updateBlockExercise', 'addBlockExercise', 'removeBlockExercise', 'assignBlock', 'endAssignment', 'copyBlock', 'addBlockDay', 'updateBlock', 'deleteBlock', 'setRehab', 'logSet', 'saveExercise', 'saveDrill',
+  'savePrep', 'updateBlockDay', 'updateBlockExercise', 'addBlockExercise', 'removeBlockExercise', 'assignBlock', 'endAssignment', 'copyBlock', 'addBlockDay', 'updateBlock', 'deleteBlock', 'createBlock', 'askSwap', 'resolveSwap', 'markAnnouncementsSeen', 'setRehab', 'logSet', 'saveExercise', 'saveDrill',
   'updateVideo', 'rematchVideos', 'logSprint', 'removeSprint', 'prescribeGoods', 'removeGoods', 'clearGoods', 'restoreGoods', 'savePushSubscription', 'sendTestPush', 'pushAskAgain', 'postAnnouncement', 'removeAnnouncement', 'saveThrowDay', 'copyThrowProgram', 'logThrow', 'setThrowProgram', 'setThrowVelo',
 ]);
 const fakeSaved = (row: object) => ({

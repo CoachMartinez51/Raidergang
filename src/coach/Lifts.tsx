@@ -119,9 +119,12 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
 }) {
   const sides = useMemo(() => new Map(blocks.map(b => [b.id, sideOf(b, assignments, data.people)])), [blocks, assignments, data.people]);
   const [side, setSide] = useState<Side>('team');
-  const shown = blocks.filter(b => sides.get(b.id) === side && !b.archived);
-  const archivedHere = blocks.filter(b => sides.get(b.id) === side && b.archived);
+  const shown = blocks.filter(b => sides.get(b.id) === side && !b.archived && !b.is_template);
+  const archivedHere = blocks.filter(b => sides.get(b.id) === side && b.archived && !b.is_template);
+  const templates = blocks.filter(b => b.is_template && !b.archived);
   const [options, setOptions] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [fresh, setFresh] = useState<string | null>(null);   // just created: show it whichever side it lands on
   const [blockId, setBlockId] = useState(blocks.find(b => sides.get(b.id) === 'team')?.id ?? blocks[0]?.id ?? '');
   const block = blocks.find(b => b.id === blockId);
   const [layout, setLayout] = useState<'board' | 'day'>('board');
@@ -139,8 +142,8 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
     if (sides.get(blockId) !== s) setBlockId(blocks.find(b => sides.get(b.id) === s)?.id ?? '');
     setWeek(1); setMsg(null);
   };
-  const count = (s: Side) => blocks.filter(b => sides.get(b.id) === s && !b.archived).length;
-  const visible = (b: LiftBlock | undefined): b is LiftBlock => !!b && sides.get(b.id) === side;
+  const count = (s: Side) => blocks.filter(b => sides.get(b.id) === s && !b.archived && !b.is_template).length;
+  const visible = (b: LiftBlock | undefined): b is LiftBlock => !!b && (sides.get(b.id) === side || !!b.is_template || b.id === fresh);
 
   return (
     <>
@@ -154,20 +157,27 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
             onChange={e => { setBlockId(e.target.value); setWeek(1); setMsg(null); setOptions(false); }}>
             {!visible(block) && <option value="">Pick a block…</option>}
             {shown.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {fresh && block?.id === fresh && !shown.includes(block) && !block.is_template && <option value={block.id}>{block.name}</option>}
+            {templates.length > 0 && <optgroup label="Templates">{templates.map(b => <option key={b.id} value={b.id}>📋 {b.name}</option>)}</optgroup>}
             {archivedHere.length > 0 && <optgroup label="Archived">{archivedHere.map(b => <option key={b.id} value={b.id}>{b.name} (archived)</option>)}</optgroup>}
           </select>
         )}
+        {me.coach_can_edit && <button className="btn ghost small" onClick={() => { setCreating(c => !c); setOptions(false); }}>{creating ? 'Close' : '+ New block'}</button>}
         {visible(block) && (
           <>
             <button className="btn ghost small" onClick={() => setPrinting(true)}>Print / PDF</button>
             {me.coach_can_edit && <button className={`btn ghost small ${options ? 'on' : ''}`} onClick={() => setOptions(o => !o)}>{options ? 'Close options' : 'Block options ⋯'}</button>}
-            {me.coach_can_edit && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => { setMsg(null); setAssigning(true); }}>Assign athletes…</button>}
+            {me.coach_can_edit && !block.is_template && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => { setMsg(null); setAssigning(true); }}>Assign athletes…</button>}
           </>
         )}
       </div>
       {!shown.length && !visible(block) && <div className="card small muted">{side === 'pro' ? 'No professional / individual blocks yet. A block shows here once everyone on it is a pro, or when its name starts with "Pro".' : 'No WSU blocks yet.'}</div>}
+      {creating && <NewBlock blocks={blocks} templates={templates} side={side} onDone={(id, t) => {
+        setCreating(false); setFresh(id); setBlockId(id); setMsg(t); setWeek(1); onChanged();
+      }} />}
       {visible(block) && (
         <>
+          {block.is_template && <div className="msg info">📋 <b>Template.</b> Edit it like any block. It's never assigned: tap “+ New block” → From a template to start a real block from it.</div>}
           {options && <BlockOptions block={block} onBlock={onBlock} onDone={(t, gone) => {
             setOptions(false); setMsg(t);
             if (gone) setBlockId(shown.find(b => b.id !== block.id)?.id ?? '');
@@ -196,6 +206,7 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
                 <BlockPlanner me={me} block={block} week={week} onChanged={onChanged} />
               </>}
 
+          {!block.is_template && <>
           <div className="section-title">Who's on {block.name}</div>
           <div className="card">
             {!starts.length && <span className="small muted">Nobody yet.{me.coach_can_edit && ' Tap “Assign athletes…” at the top.'}</span>}
@@ -220,11 +231,55 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
               );
             })}
           </div>
+          </>}
           {assigning && <AssignSheet data={data} block={block} blocks={blocks} assignments={assignments} side={side}
             onClose={() => setAssigning(false)} onDone={t => { setAssigning(false); setMsg(t); onChanged(); }} />}
         </>
       )}
     </>
+  );
+}
+
+/** Start a new block: blank, from a template, or as a copy of another block. */
+function NewBlock({ blocks, templates, side, onDone }: { blocks: LiftBlock[]; templates: LiftBlock[]; side: Side; onDone: (id: string, msg: string) => void }) {
+  const [from, setFrom] = useState<'blank' | 'template' | 'copy'>(templates.length ? 'template' : 'blank');
+  const [src, setSrc] = useState('');
+  const [name, setName] = useState(side === 'pro' ? 'Pro Block ' : '');
+  const [weeks, setWeeks] = useState(4);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pool = from === 'template' ? templates : blocks.filter(b => !b.is_template && !b.archived);
+  const ok = name.trim() && (from === 'blank' || pool.some(b => b.id === src));
+  const go = async () => {
+    setBusy(true); setError(null);
+    try {
+      const id = from === 'blank' ? await api.createBlock(name, weeks) : await api.copyBlock(src, name.trim());
+      onDone(id, from === 'blank' ? `${name.trim()} created. Tap “+ Add a lift day” to start building.` : `${name.trim()} created from ${pool.find(b => b.id === src)?.name}. Edit anything, then Assign athletes.`);
+    } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <div className="card" style={{ borderColor: 'var(--line2)' }}>
+      <b>New block</b>
+      <div className="chips">
+        <button className={`toggle ${from === 'template' ? 'on' : ''}`} disabled={!templates.length} onClick={() => { setFrom('template'); setSrc(''); }}>From a template{templates.length ? '' : ' (none yet)'}</button>
+        <button className={`toggle ${from === 'copy' ? 'on' : ''}`} onClick={() => { setFrom('copy'); setSrc(''); }}>Copy of a block</button>
+        <button className={`toggle ${from === 'blank' ? 'on' : ''}`} onClick={() => setFrom('blank')}>Blank</button>
+      </div>
+      {from !== 'blank' && (
+        <select className="input" aria-label="Start from" value={src} onChange={e => setSrc(e.target.value)}>
+          <option value="">{from === 'template' ? 'Pick a template…' : 'Pick a block to copy…'}</option>
+          {pool.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 110px', gap: 8 }}>
+        <label className="field">Name<input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Winter Block 3" /></label>
+        {from === 'blank' && <label className="field">Weeks<input className="input" type="number" min={1} max={12} value={weeks} onChange={e => setWeeks(Math.max(1, Math.min(12, Number(e.target.value) || 4)))} /></label>}
+      </div>
+      <ErrorMsg error={error} />
+      <button className="btn" style={{ alignSelf: 'flex-start' }} disabled={!ok || busy} onClick={go}>{busy ? 'Creating…' : 'Create block'}</button>
+      <span className="small muted">Nobody is put on it until you tap Assign athletes.</span>
+    </div>
   );
 }
 
@@ -248,6 +303,13 @@ function BlockOptions({ block, onBlock, onDone }: { block: LiftBlock; onBlock: n
         <input className="input" style={{ flex: 1, minWidth: 200 }} aria-label="Block name" value={name} onChange={e => setName(e.target.value)} />
         <button className="btn ghost" disabled={busy || !name.trim() || name.trim() === block.name} onClick={() => run(() => api.updateBlock(block.id, { name: name.trim() }), `Renamed to ${name.trim()}.`)}>Rename</button>
       </div>
+      {!block.is_template && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <button className="btn ghost" style={{ alignSelf: 'flex-start' }} disabled={busy}
+            onClick={() => run(async () => { await api.copyBlock(block.id, `${block.name.replace(/\s*\(template\)$/i, '')} (template)`, { template: true }); }, `Saved a template copy of ${block.name}. Find it under Templates in the block list.`)}>Save as template</button>
+          <span className="small muted">Saves a copy (days, exercises, prep, all weeks) you can start future blocks from. This block stays as it is.</span>
+        </div>
+      )}
       {block.archived ? (
         <button className="btn ghost" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(() => api.updateBlock(block.id, { archived: false }), `${block.name} restored. Assign athletes again if you need them on it.`)}>Restore block</button>
       ) : (

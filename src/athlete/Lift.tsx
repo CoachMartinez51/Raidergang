@@ -9,13 +9,15 @@ import type { Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
 import { PrepList } from '../ui/Prep';
 import { PrintBlock } from '../ui/PrintBlock';
-import { fullName } from '../lib/types';
+import { fullName, type SwapRequest } from '../lib/types';
+import { SwapAsk } from '../ui/Swaps';
 
 interface Loaded {
   blocks: LiftBlock[];
   assignments: Assignment[];
   rehab: RehabSwitch[];
   logs: SetLog[];          // last ~60 days, newest value per set
+  swaps: SwapRequest[];
 }
 
 /** Athletes can log (or fix) any lift from the last 7 days. */
@@ -33,7 +35,8 @@ export function LiftToday({ me }: { me: Person }) {
   const load = () => Promise.all([
     api.listBlocks(), api.assignmentsFor(me.id), api.rehabSwitches(me.id),
     api.setLogs({ personId: me.id, from: addDays(today, -60), to: addDays(today, 1) }),
-  ]).then(([blocks, assignments, rehab, logs]) => setData({ blocks, assignments, rehab, logs }))
+    api.swapRequests({ personId: me.id }).catch(() => [] as SwapRequest[]),
+  ]).then(([blocks, assignments, rehab, logs, swaps]) => setData({ blocks, assignments, rehab, logs, swaps }))
     .catch(e => setError(e.message));
   useEffect(() => { load(); }, [me.id]);
 
@@ -70,15 +73,16 @@ export function LiftToday({ me }: { me: Person }) {
         <div className="card"><h2>Rest day</h2><div className="small muted">No lift scheduled today. Tap a day above to look ahead.</div></div>
       ) : (
         <>
-          <MeatshackCard me={me} day={day} week={week} date={dayDate} data={data} onLogged={l => setData(d => d && { ...d, logs: [l, ...d.logs] })} />
+          <MeatshackCard me={me} day={day} week={week} date={dayDate} data={data} onLogged={l => setData(d => d && { ...d, logs: [l, ...d.logs] })}
+            onSwap={() => api.swapRequests({ personId: me.id }).then(swaps => setData(d => d && { ...d, swaps })).catch(() => {})} />
         </>
       )}
     </>
   );
 }
 
-function MeatshackCard({ me, day, week, date, data, onLogged }: {
-  me: Person; day: BlockDay; week: number; date: string; data: Loaded; onLogged: (l: SetLog) => void;
+function MeatshackCard({ me, day, week, date, data, onLogged, onSwap }: {
+  me: Person; day: BlockDay; week: number; date: string; data: Loaded; onLogged: (l: SetLog) => void; onSwap: () => void;
 }) {
   const [open, setOpen] = useState<string | null>('prep');
   useEffect(() => { setOpen('prep'); }, [day.id]);
@@ -92,6 +96,7 @@ function MeatshackCard({ me, day, week, date, data, onLogged }: {
       logs={todays.filter(l => l.block_exercise_id === e.id)}
       history={data.logs.filter(l => l.log_date < date && (l.block_exercise_id === e.id || l.exercise_name === exName(e)))}
       rehabOn={data.rehab.some(r => r.block_exercise_id === e.id)}
+      swaps={data.swaps.filter(r => r.block_exercise_id === e.id && r.created_at >= addDays(isoDay(), -14))} onSwap={onSwap}
       onLogged={onLogged} />
   );
 
@@ -136,9 +141,9 @@ function MeatshackCard({ me, day, week, date, data, onLogged }: {
   );
 }
 
-function ExerciseRow({ me, e, week, date, loggable, open, onToggle, logs, history, rehabOn, onLogged }: {
+function ExerciseRow({ me, e, week, date, loggable, open, onToggle, logs, history, rehabOn, swaps, onSwap, onLogged }: {
   me: Person; e: BlockExercise; week: number; date: string; loggable: boolean; open: boolean; onToggle: () => void;
-  logs: SetLog[]; history: SetLog[]; rehabOn: boolean; onLogged: (l: SetLog) => void;
+  logs: SetLog[]; history: SetLog[]; rehabOn: boolean; swaps: SwapRequest[]; onSwap: () => void; onLogged: (l: SetLog) => void;
 }) {
   const rx = prescription(e, week);
   const sets = rx?.sets ?? 0;
@@ -194,6 +199,7 @@ function ExerciseRow({ me, e, week, date, loggable, open, onToggle, logs, histor
                 saved={bySet.get(n)} disabled={!loggable} onSave={patch => save(n, patch)} />
             ))
           )}
+          <SwapAsk exerciseId={e.id} exerciseName={exName(e)} date={date} mine={swaps} onSent={onSwap} />
         </div>
       )}
     </div>

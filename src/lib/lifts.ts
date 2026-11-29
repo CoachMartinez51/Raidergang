@@ -46,6 +46,8 @@ export interface LiftBlock {
   weeks: number;
   date_moves: DateMove[];
   archived: boolean;
+  /** A saved starting point for new blocks; never assigned. */
+  is_template?: boolean;
   days: BlockDay[];
 }
 

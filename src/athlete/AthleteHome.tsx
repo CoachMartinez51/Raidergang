@@ -14,6 +14,7 @@ import { MyVideos } from '../ui/Videos';
 import { MedalTeaser, Medalists, SprintCard, TrophyCase } from '../ui/Sprints';
 import { ReminderCard } from '../ui/Reminders';
 import { AnnouncementBanner } from '../ui/Announcements';
+import { WeekSummary } from '../ui/WeekSummary';
 import { ProgressTab } from './Progress';
 
 type Tab = 'today' | 'throw' | 'lift' | 'me';
@@ -53,6 +54,7 @@ export function AthleteHome({ me, preview }: { me: Person; preview?: { onExit: (
             <CheckinCard me={me} day={today} onSaved={() => setVersion(v => v + 1)} />
             <ReminderCard me={me} />
             <Agenda key={version} me={me} go={go} />
+            {[0, 1].includes(new Date(today + 'T12:00:00').getDay()) && <WeekSummary key={`w${version}`} me={me} recap />}
             {me.is_pitcher && <Objectives me={me} />}
             <MedalTeaser me={me} onOpen={() => go('me#medalists')} />
           </>
@@ -72,6 +74,7 @@ export function AthleteHome({ me, preview }: { me: Person; preview?: { onExit: (
         {tab === 'me' && (
           <>
             <TrophyCase me={me} />
+            <WeekSummary me={me} />
             <WeekStrip key={version} me={me} />
             <ProgressTab me={me} />
             <div id="medalists" className="anchor"><Medalists me={me} /></div>
