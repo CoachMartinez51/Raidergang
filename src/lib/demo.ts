@@ -251,6 +251,19 @@ export function demoApi(): Api & { signInAs(email: string): void; demoAccounts()
       all.push(c); return c.id;
     },
     async updateBlockDay(id, patch) { for (const b of await demoBlocks()) for (const d of b.days) if (d.id === id) Object.assign(d, patch); },
+    async updateBlock(id, patch) {
+      for (const b of await demoBlocks()) if (b.id === id) Object.assign(b, patch);
+      if (patch.archived) { const d = await withLifts(); d.assignments!.forEach(a => { if (a.block_id === id) a.active = false; }); save(d); }
+    },
+    async deleteBlock(id) {
+      const all = await demoBlocks(); const b = all.find(x => x.id === id); if (!b) return;
+      const ids = new Set(b.days.flatMap(d => d.exercises.map(e => e.id)));
+      const d = await withLifts();
+      const n = d.setLogs!.filter(l => ids.has(l.block_exercise_id)).length;
+      if (n) throw new Error(`Athletes have already logged ${n} set${n === 1 ? '' : 's'} on this block, so it can't be deleted (that would erase their history). Archive it instead.`);
+      d.assignments = d.assignments!.filter(a => a.block_id !== id); save(d);
+      all.splice(all.indexOf(b), 1);
+    },
     async addBlockDay(blockId, weekday, label, focus) {
       for (const b of await demoBlocks()) if (b.id === blockId) { b.days.push({ id: uid(), block_id: blockId, weekday, label, focus, prep_id: null, warmup: null, sprints: [], notes: null, exercises: [] }); b.days.sort((x, y) => x.weekday - y.weekday); }
     },

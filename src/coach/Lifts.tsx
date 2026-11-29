@@ -119,7 +119,9 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
 }) {
   const sides = useMemo(() => new Map(blocks.map(b => [b.id, sideOf(b, assignments, data.people)])), [blocks, assignments, data.people]);
   const [side, setSide] = useState<Side>('team');
-  const shown = blocks.filter(b => sides.get(b.id) === side);
+  const shown = blocks.filter(b => sides.get(b.id) === side && !b.archived);
+  const archivedHere = blocks.filter(b => sides.get(b.id) === side && b.archived);
+  const [options, setOptions] = useState(false);
   const [blockId, setBlockId] = useState(blocks.find(b => sides.get(b.id) === 'team')?.id ?? blocks[0]?.id ?? '');
   const block = blocks.find(b => b.id === blockId);
   const [layout, setLayout] = useState<'board' | 'day'>('board');
@@ -137,7 +139,8 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
     if (sides.get(blockId) !== s) setBlockId(blocks.find(b => sides.get(b.id) === s)?.id ?? '');
     setWeek(1); setMsg(null);
   };
-  const count = (s: Side) => blocks.filter(b => sides.get(b.id) === s).length;
+  const count = (s: Side) => blocks.filter(b => sides.get(b.id) === s && !b.archived).length;
+  const visible = (b: LiftBlock | undefined): b is LiftBlock => !!b && sides.get(b.id) === side;
 
   return (
     <>
@@ -146,23 +149,31 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
           <button role="tab" aria-selected={side === 'team'} className={side === 'team' ? 'on' : ''} onClick={() => pickSide('team')}>WSU Athletes <span>· {count('team')}</span></button>
           <button role="tab" aria-selected={side === 'pro'} className={side === 'pro' ? 'on' : ''} onClick={() => pickSide('pro')}>Professional / Individuals <span>· {count('pro')}</span></button>
         </div>
-        {shown.length > 0 && (
-          <select className="input" style={{ width: 'auto', minWidth: 200, height: 44, fontWeight: 700 }} aria-label="Lift block" value={block && shown.includes(block) ? block.id : ''}
-            onChange={e => { setBlockId(e.target.value); setWeek(1); setMsg(null); }}>
-            {!(block && shown.includes(block)) && <option value="">Pick a block…</option>}
+        {(shown.length > 0 || archivedHere.length > 0) && (
+          <select className="input" style={{ width: 'auto', minWidth: 200, height: 44, fontWeight: 700 }} aria-label="Lift block" value={visible(block) ? block.id : ''}
+            onChange={e => { setBlockId(e.target.value); setWeek(1); setMsg(null); setOptions(false); }}>
+            {!visible(block) && <option value="">Pick a block…</option>}
             {shown.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {archivedHere.length > 0 && <optgroup label="Archived">{archivedHere.map(b => <option key={b.id} value={b.id}>{b.name} (archived)</option>)}</optgroup>}
           </select>
         )}
-        {block && shown.includes(block) && (
+        {visible(block) && (
           <>
             <button className="btn ghost small" onClick={() => setPrinting(true)}>Print / PDF</button>
+            {me.coach_can_edit && <button className={`btn ghost small ${options ? 'on' : ''}`} onClick={() => setOptions(o => !o)}>{options ? 'Close options' : 'Block options ⋯'}</button>}
             {me.coach_can_edit && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => { setMsg(null); setAssigning(true); }}>Assign athletes…</button>}
           </>
         )}
       </div>
-      {!shown.length && <div className="card small muted">{side === 'pro' ? 'No professional / individual blocks yet. A block shows here once everyone on it is a pro, or when its name starts with "Pro".' : 'No WSU blocks yet.'}</div>}
-      {block && shown.includes(block) && (
+      {!shown.length && !visible(block) && <div className="card small muted">{side === 'pro' ? 'No professional / individual blocks yet. A block shows here once everyone on it is a pro, or when its name starts with "Pro".' : 'No WSU blocks yet.'}</div>}
+      {visible(block) && (
         <>
+          {options && <BlockOptions block={block} onBlock={onBlock} onDone={(t, gone) => {
+            setOptions(false); setMsg(t);
+            if (gone) setBlockId(shown.find(b => b.id !== block.id)?.id ?? '');
+            onChanged();
+          }} />}
+          {block.archived && <div className="msg info">This block is archived: it's hidden from the list and nobody is on it. Open Block options ⋯ to restore it.</div>}
           {printing && <PrintBlock block={block} startDate={starts[0]} onClose={() => setPrinting(false)} />}
           {block.notes && <div className="small muted">{block.notes}</div>}
           {me.coach_can_edit && (
@@ -214,6 +225,49 @@ function Blocks({ me, data, blocks, assignments, onChanged }: {
         </>
       )}
     </>
+  );
+}
+
+/** Rename, archive / restore, or delete a block. */
+function BlockOptions({ block, onBlock, onDone }: { block: LiftBlock; onBlock: number; onDone: (msg: string, gone?: boolean) => void }) {
+  const [name, setName] = useState(block.name);
+  const [armed, setArmed] = useState<'archive' | 'delete' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [canArchive, setCanArchive] = useState(false);
+  const run = async (f: () => Promise<void>, msg: string, gone?: boolean) => {
+    setBusy(true); setError(null);
+    try { await f(); onDone(msg, gone); }
+    catch (e) { setError((e as Error).message); setArmed(null); if (/Archive it instead/.test((e as Error).message)) setCanArchive(true); }
+    setBusy(false);
+  };
+  return (
+    <div className="card" style={{ borderColor: 'var(--line2)' }}>
+      <b>Block options · {block.name}</b>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <input className="input" style={{ flex: 1, minWidth: 200 }} aria-label="Block name" value={name} onChange={e => setName(e.target.value)} />
+        <button className="btn ghost" disabled={busy || !name.trim() || name.trim() === block.name} onClick={() => run(() => api.updateBlock(block.id, { name: name.trim() }), `Renamed to ${name.trim()}.`)}>Rename</button>
+      </div>
+      {block.archived ? (
+        <button className="btn ghost" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => run(() => api.updateBlock(block.id, { archived: false }), `${block.name} restored. Assign athletes again if you need them on it.`)}>Restore block</button>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <button className="btn ghost" style={{ alignSelf: 'flex-start', ...(canArchive ? { borderColor: 'var(--gold)', color: 'var(--gold)' } : {}) }} disabled={busy}
+            onClick={() => { if (armed !== 'archive') { setArmed('archive'); return; } run(() => api.updateBlock(block.id, { archived: true }), `${block.name} archived.`, true); }}>
+            {armed === 'archive' ? `Tap again to archive${onBlock ? ` (takes ${onBlock} athlete${onBlock === 1 ? '' : 's'} off it)` : ''}` : 'Archive block'}
+          </button>
+          <span className="small muted">Archive hides it from your list and takes everyone off it, but keeps every set athletes logged. You can restore it anytime.</span>
+        </div>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <button className="btn ghost" style={{ alignSelf: 'flex-start', color: 'var(--red)', borderColor: armed === 'delete' ? 'var(--red)' : undefined }} disabled={busy}
+          onClick={() => { if (armed !== 'delete') { setArmed('delete'); return; } run(() => api.deleteBlock(block.id), `${block.name} deleted.`, true); }}>
+          {armed === 'delete' ? `Tap again to delete ${block.name} for good` : 'Delete block'}
+        </button>
+        <span className="small muted">Delete removes the block, its days and exercises{onBlock ? `, and takes ${onBlock} athlete${onBlock === 1 ? '' : 's'} off it` : ''}. It only works if nobody has logged a set on it yet.</span>
+      </div>
+      <ErrorMsg error={error} />
+    </div>
   );
 }
 

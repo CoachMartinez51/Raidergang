@@ -49,6 +49,10 @@ export interface Api {
   assignmentsFor(personId: string | null): Promise<Assignment[]>;
   assignBlock(blockId: string, personIds: string[], startDate: string): Promise<number>;
   endAssignment(id: string): Promise<void>;
+  /** Rename, or archive (hide from the coach's list) / restore a block. Archiving also ends everyone's start on it. */
+  updateBlock(id: string, patch: { name?: string; archived?: boolean }): Promise<void>;
+  /** Delete a block for good. Refused once any athlete has logged a set on it (archive it instead). */
+  deleteBlock(id: string): Promise<void>;
   /** Copy a whole lift block (days + exercises) under a new name. Returns the new block id. */
   copyBlock(blockId: string, name: string): Promise<string>;
   rehabSwitches(personId: string | null): Promise<RehabSwitch[]>;
@@ -250,6 +254,22 @@ function liveApi(sb: SupabaseClient): Api {
       const r = must(await sb.from('block_assignments').upsert(rows, { onConflict: 'block_id,person_id,start_date', ignoreDuplicates: true }).select('id')) as { id: string }[];
       return r.length;
     },
+    async updateBlock(id, patch) {
+      const rows = must(await sb.from('lift_blocks').update(patch).eq('id', id).select('id')) as { id: string }[];
+      if (!rows.length) throw new Error('Not saved: you have view-only access.');
+      if (patch.archived) must(await sb.from('block_assignments').update({ active: false }).eq('block_id', id).eq('active', true));
+    },
+    async deleteBlock(id) {
+      const days = must(await sb.from('block_days').select('id').eq('block_id', id)) as { id: string }[];
+      const ex = days.length ? must(await sb.from('block_exercises').select('id').in('block_day_id', days.map(d => d.id))) as { id: string }[] : [];
+      if (ex.length) {
+        const r = await sb.from('set_logs').select('id', { count: 'exact', head: true }).in('block_exercise_id', ex.map(e => e.id));
+        if ((r.count ?? 0) > 0) throw new Error(`Athletes have already logged ${r.count} set${r.count === 1 ? '' : 's'} on this block, so it can't be deleted (that would erase their history). Archive it instead.`);
+      }
+      must(await sb.from('block_assignments').delete().eq('block_id', id));
+      const rows = must(await sb.from('lift_blocks').delete().eq('id', id).select('id')) as { id: string }[];
+      if (!rows.length) throw new Error('Not deleted: you have view-only access.');
+    },
     async copyBlock(blockId, name) {
       const b = must(await sb.from('lift_blocks').select('*').eq('id', blockId).single()) as Record<string, unknown>;
       const nb = must(await sb.from('lift_blocks').insert({ name, notes: b.notes, weeks: b.weeks, date_moves: b.date_moves }).select('id').single()) as { id: string };
@@ -410,7 +430,7 @@ let previewing = false;
 export function setPreviewing(on: boolean) { previewing = on; }
 const WRITES = new Set<string>([
   'signOut', 'addPerson', 'updatePerson', 'createGroup', 'setGroups', 'addGoal', 'saveCheckin',
-  'savePrep', 'updateBlockDay', 'updateBlockExercise', 'addBlockExercise', 'removeBlockExercise', 'assignBlock', 'endAssignment', 'copyBlock', 'setRehab', 'logSet', 'saveExercise', 'saveDrill',
+  'savePrep', 'updateBlockDay', 'updateBlockExercise', 'addBlockExercise', 'removeBlockExercise', 'assignBlock', 'endAssignment', 'copyBlock', 'addBlockDay', 'updateBlock', 'deleteBlock', 'setRehab', 'logSet', 'saveExercise', 'saveDrill',
   'updateVideo', 'rematchVideos', 'logSprint', 'removeSprint', 'prescribeGoods', 'removeGoods', 'clearGoods', 'restoreGoods', 'savePushSubscription', 'sendTestPush', 'saveThrowDay', 'copyThrowProgram', 'logThrow', 'setThrowProgram', 'setThrowVelo',
 ]);
 const fakeSaved = (row: object) => ({
