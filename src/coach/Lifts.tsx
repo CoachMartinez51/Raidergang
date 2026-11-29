@@ -8,6 +8,7 @@ import {
 import { fullName, type Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
 import { BlockPlanner } from './BlockPlanner';
+import { BlockBoard } from './BlockBoard';
 import { PrintBlock } from '../ui/PrintBlock';
 import type { RosterData } from './CoachHome';
 
@@ -105,117 +106,228 @@ function WhoLifted({ data, blocks, assignments }: { data: RosterData; blocks: Li
 
 const nextMonday = () => { const t = isoDay(); const wd = isoWeekday(t); return addDays(t, wd === 1 ? 0 : 8 - wd); };
 
+type Side = 'team' | 'pro';
+/** A block is a pro/individual block when everyone on it is a pro, or (nobody on it yet) its name starts with "Pro". */
+function sideOf(block: LiftBlock, assignments: Assignment[], people: Person[]): Side {
+  const on = assignments.filter(a => a.block_id === block.id).map(a => people.find(p => p.id === a.person_id));
+  if (on.length) return on.every(p => p?.is_individual_pro) ? 'pro' : 'team';
+  return /^pro\b/i.test(block.name) ? 'pro' : 'team';
+}
+
 function Blocks({ me, data, blocks, assignments, onChanged }: {
   me: Person; data: RosterData; blocks: LiftBlock[]; assignments: Assignment[]; onChanged: () => void;
 }) {
-  const [blockId, setBlockId] = useState(blocks[0]?.id ?? '');
+  const sides = useMemo(() => new Map(blocks.map(b => [b.id, sideOf(b, assignments, data.people)])), [blocks, assignments, data.people]);
+  const [side, setSide] = useState<Side>('team');
+  const shown = blocks.filter(b => sides.get(b.id) === side);
+  const [blockId, setBlockId] = useState(blocks.find(b => sides.get(b.id) === 'team')?.id ?? blocks[0]?.id ?? '');
   const block = blocks.find(b => b.id === blockId);
+  const [layout, setLayout] = useState<'board' | 'day'>('board');
   const [week, setWeek] = useState(1);
-
-  // assigning
-  const [start, setStart] = useState(nextMonday());
   const [assigning, setAssigning] = useState(false);
-  const [sel, setSel] = useState<string[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const athletes = data.people.filter(p => p.active && !p.is_coach);
-  const team = athletes.filter(p => !p.is_individual_pro);
-  const inGroup = (gid: string) => data.members.filter(m => m.group_id === gid).map(m => m.person_id);
-  const pick = (ids: string[]) => setSel(s => { const all = ids.every(i => s.includes(i)); return all ? s.filter(x => !ids.includes(x)) : [...new Set([...s, ...ids])]; });
+  const [sure, setSure] = useState<string | null>(null);
   const assigned = useMemo(() => block ? assignments.filter(a => a.block_id === block.id) : [], [assignments, block]);
   const starts = [...new Set(assigned.map(a => a.start_date))].sort();
-  const [sure, setSure] = useState<string | null>(null);
   const onBlock = new Set(assigned.map(a => a.person_id)).size;
-  // Default a new assignment to the block's main start date, so one more athlete joins the team's week.
-  const mainStart = starts.slice().sort((a, b) => assigned.filter(x => x.start_date === b).length - assigned.filter(x => x.start_date === a).length)[0];
 
-  if (!block) return <div className="card small muted">No blocks yet.</div>;
-  const assign = async () => {
-    setBusy(true); setMsg(null);
-    try {
-      const n = await api.assignBlock(block.id, sel, start);
-      const skipped = sel.length - n;
-      setMsg(`Assigned ${n} athlete${n === 1 ? '' : 's'} starting ${prettyDay(start)}.${skipped ? ` ${skipped} already on this block (skipped).` : ''}`);
-      setSel([]); onChanged();
-    }
-    catch (e) { setMsg((e as Error).message); }
-    setBusy(false);
+  const pickSide = (s: Side) => {
+    setSide(s);
+    if (sides.get(blockId) !== s) setBlockId(blocks.find(b => sides.get(b.id) === s)?.id ?? '');
+    setWeek(1); setMsg(null);
   };
+  const count = (s: Side) => blocks.filter(b => sides.get(b.id) === s).length;
 
   return (
     <>
-      <div className="row" style={{ flexWrap: 'wrap' }}>
-        <div className="chips">
-          {blocks.map(b => <button key={b.id} className={`toggle ${b.id === blockId ? 'on' : ''}`} onClick={() => { setBlockId(b.id); setWeek(1); }}>{b.name}</button>)}
+      <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
+        <div className="lift-seg" role="tablist">
+          <button role="tab" aria-selected={side === 'team'} className={side === 'team' ? 'on' : ''} onClick={() => pickSide('team')}>WSU Athletes <span>· {count('team')}</span></button>
+          <button role="tab" aria-selected={side === 'pro'} className={side === 'pro' ? 'on' : ''} onClick={() => pickSide('pro')}>Professional / Individuals <span>· {count('pro')}</span></button>
         </div>
-        <button className="btn ghost small" onClick={() => setPrinting(true)}>Print / PDF</button>
-      </div>
-      {printing && <PrintBlock block={block} startDate={starts[0]} onClose={() => setPrinting(false)} />}
-      {block.notes && <div className="small muted">{block.notes}</div>}
-      <div className="chips">
-        {Array.from({ length: block.weeks }, (_, i) => i + 1).map(w => <button key={w} className={`toggle ${w === week ? 'on' : ''}`} onClick={() => setWeek(w)}>Week {w}</button>)}
-      </div>
-      {me.coach_can_edit && (
-        <div className="shared-banner">
-          <b>Editing {block.name}</b> · changes here show up for {onBlock ? `all ${onBlock} athlete${onBlock === 1 ? '' : 's'} on this block` : 'everyone you assign to it'}.
-          To change one player only, open his roster card → Lift block → Make his own copy.
-        </div>
-      )}
-      <BlockPlanner me={me} block={block} week={week} onChanged={onChanged} />
-
-      <div className="section-title">Assign {block.name}</div>
-      <div className="card">
-        <div className="small muted">Currently assigned:{!starts.length && ' nobody'}</div>
-        {starts.map(st => {
-          const here = assigned.filter(a => a.start_date === st);
-          const few = here.length <= 5;
-          return (
-            <div key={st} className="start-row">
-              <span className="small"><b>{here.length} athlete{here.length === 1 ? '' : 's'}</b> starting {prettyDay(st)}</span>
-              {few && here.map(a => {
-                const p = data.people.find(x => x.id === a.person_id);
-                return (
-                  <span key={a.id} className="start-chip">
-                    {p ? fullName(p) : 'Athlete'}
-                    {me.coach_can_edit && <button aria-label={`Remove ${p ? fullName(p) : 'athlete'}'s ${prettyDay(st)} start`}
-                      onClick={async () => { if (sure !== a.id) { setSure(a.id); return; } await api.endAssignment(a.id); setSure(null); onChanged(); }}>
-                      {sure === a.id ? 'Remove?' : '✕'}</button>}
-                  </span>
-                );
-              })}
-            </div>
-          );
-        })}
-        {me.coach_can_edit && !assigning ? (
-          <button className="btn ghost" style={{ alignSelf: 'flex-start' }} onClick={() => { setStart(mainStart && mainStart >= addDays(isoDay(), -60) ? mainStart : nextMonday()); setMsg(null); setAssigning(true); }}>Assign athletes…</button>
-        ) : me.coach_can_edit ? (
+        {shown.length > 0 && (
+          <select className="input" style={{ width: 'auto', minWidth: 200, height: 44, fontWeight: 700 }} aria-label="Lift block" value={block && shown.includes(block) ? block.id : ''}
+            onChange={e => { setBlockId(e.target.value); setWeek(1); setMsg(null); }}>
+            {!(block && shown.includes(block)) && <option value="">Pick a block…</option>}
+            {shown.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        )}
+        {block && shown.includes(block) && (
           <>
-            <label className="field" style={{ maxWidth: 220 }}>Week 1 starts (Monday)
-              <input className="input" type="date" value={start} onChange={e => setStart(e.target.value)} />
-            </label>
-            <div className="chips">
-              <button className="toggle" onClick={() => pick(team.map(p => p.id))}>Everyone</button>
-              <button className="toggle" onClick={() => pick(team.filter(p => p.is_pitcher).map(p => p.id))}>Pitchers</button>
-              <button className="toggle" onClick={() => pick(team.filter(p => p.is_position_player).map(p => p.id))}>Position players</button>
-              {data.groups.map(g => <button key={g.id} className="toggle" onClick={() => pick(inGroup(g.id))}>{g.name}</button>)}
-              <button className="toggle" onClick={() => setSel([])}>Clear</button>
-            </div>
-            <div className="chips">
-              {athletes.map(p => (
-                <button key={p.id} className={`toggle ${sel.includes(p.id) ? 'on' : ''}`} style={{ height: 30 }} onClick={() => pick([p.id])}>{fullName(p)}</button>
-              ))}
-            </div>
-            {msg && <div className="msg info">{msg}</div>}
-            <button className="btn" disabled={!sel.length || busy || isoWeekday(start) !== 1} onClick={assign}>
-              {isoWeekday(start) !== 1 ? 'Pick a Monday' : `Assign to ${sel.length} athlete${sel.length === 1 ? '' : 's'}`}
-            </button>
-            <span className="small muted">Anyone already on this block is skipped. To move one athlete to a new start date, remove his start first.</span>
-            <button className="btn ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => { setAssigning(false); setSel([]); }}>Done</button>
+            <button className="btn ghost small" onClick={() => setPrinting(true)}>Print / PDF</button>
+            {me.coach_can_edit && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => { setMsg(null); setAssigning(true); }}>Assign athletes…</button>}
           </>
-        ) : <span className="small muted">You have view-only access.</span>}
+        )}
       </div>
+      {!shown.length && <div className="card small muted">{side === 'pro' ? 'No professional / individual blocks yet. A block shows here once everyone on it is a pro, or when its name starts with "Pro".' : 'No WSU blocks yet.'}</div>}
+      {block && shown.includes(block) && (
+        <>
+          {printing && <PrintBlock block={block} startDate={starts[0]} onClose={() => setPrinting(false)} />}
+          {block.notes && <div className="small muted">{block.notes}</div>}
+          {me.coach_can_edit && (
+            <div className="shared-banner">
+              <b>Editing {block.name}</b> · changes here show up for {onBlock ? `all ${onBlock} athlete${onBlock === 1 ? '' : 's'} on this block` : 'everyone you assign to it'}.
+              To change one player only, open his roster card → Lift block → Make his own copy.
+            </div>
+          )}
+          {msg && <div className="msg info">{msg}</div>}
+          <div className="chips">
+            <button className={`toggle ${layout === 'board' ? 'on' : ''}`} onClick={() => setLayout('board')}>All lifts · all weeks</button>
+            <button className={`toggle ${layout === 'day' ? 'on' : ''}`} onClick={() => setLayout('day')}>One day at a time</button>
+          </div>
+          {layout === 'board'
+            ? <BlockBoard me={me} block={block} onChanged={onChanged} />
+            : <>
+                <div className="chips">
+                  {Array.from({ length: block.weeks }, (_, i) => i + 1).map(w => <button key={w} className={`toggle ${w === week ? 'on' : ''}`} onClick={() => setWeek(w)}>Week {w}</button>)}
+                </div>
+                <BlockPlanner me={me} block={block} week={week} onChanged={onChanged} />
+              </>}
+
+          <div className="section-title">Who's on {block.name}</div>
+          <div className="card">
+            {!starts.length && <span className="small muted">Nobody yet.{me.coach_can_edit && ' Tap “Assign athletes…” at the top.'}</span>}
+            {starts.map(st => {
+              const here = assigned.filter(a => a.start_date === st);
+              const few = here.length <= 5;
+              return (
+                <div key={st} className="start-row">
+                  <span className="small"><b>{here.length} athlete{here.length === 1 ? '' : 's'}</b> starting {prettyDay(st)}</span>
+                  {few && here.map(a => {
+                    const p = data.people.find(x => x.id === a.person_id);
+                    return (
+                      <span key={a.id} className="start-chip">
+                        {p ? fullName(p) : 'Athlete'}
+                        {me.coach_can_edit && <button aria-label={`Remove ${p ? fullName(p) : 'athlete'}'s ${prettyDay(st)} start`}
+                          onClick={async () => { if (sure !== a.id) { setSure(a.id); return; } await api.endAssignment(a.id); setSure(null); onChanged(); }}>
+                          {sure === a.id ? 'Remove?' : '✕'}</button>}
+                      </span>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+          {assigning && <AssignSheet data={data} block={block} blocks={blocks} assignments={assignments} side={side}
+            onClose={() => setAssigning(false)} onDone={t => { setAssigning(false); setMsg(t); onChanged(); }} />}
+        </>
+      )}
     </>
+  );
+}
+
+/** Assign a block in three steps: start date → who → check it. */
+function AssignSheet({ data, block, blocks, assignments, side, onClose, onDone }: {
+  data: RosterData; block: LiftBlock; blocks: LiftBlock[]; assignments: Assignment[]; side: Side;
+  onClose: () => void; onDone: (msg: string) => void;
+}) {
+  const assigned = assignments.filter(a => a.block_id === block.id);
+  const already = new Set(assigned.map(a => a.person_id));
+  // default to the block's main start date (so one more athlete joins the team's week), else next Monday
+  const counts = new Map<string, number>(); for (const a of assigned) counts.set(a.start_date, (counts.get(a.start_date) ?? 0) + 1);
+  const mainStart = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const first = mainStart && mainStart >= addDays(isoDay(), -60) ? mainStart : nextMonday();
+  const [start, setStart] = useState(first);
+  const mondays = [...new Set([...(mainStart && mainStart >= addDays(isoDay(), -60) ? [mainStart] : []), ...Array.from({ length: 6 }, (_, i) => addDays(nextMonday(), 7 * i))])].sort();
+  const [sel, setSel] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const athletes = data.people.filter(p => p.active && !p.is_coach);
+  const pros = athletes.filter(p => p.is_individual_pro);
+  const team = athletes.filter(p => !p.is_individual_pro);
+  const inGroup = (gid: string) => data.members.filter(m => m.group_id === gid).map(m => m.person_id);
+  const pick = (ids: string[]) => setSel(s => { const all = ids.every(i => s.includes(i)); return all ? s.filter(x => !ids.includes(x)) : [...new Set([...s, ...ids])]; });
+  const chip = (p: Person) => (
+    <button key={p.id} className={`toggle ${sel.includes(p.id) ? 'on' : ''}`} style={{ height: 32 }} onClick={() => pick([p.id])}>
+      {sel.includes(p.id) ? '✓ ' : ''}{fullName(p)}{already.has(p.id) ? ' (on it)' : ''}
+    </button>
+  );
+
+  const end = addDays(start, block.weeks * 7 - 1);
+  const isMonday = isoWeekday(start) === 1;
+  const fresh = sel.filter(id => !already.has(id));
+  const skipped = sel.filter(id => already.has(id));
+  const name = (id: string) => { const p = data.people.find(x => x.id === id); return p ? fullName(p) : 'Athlete'; };
+  // anyone still on another block during these weeks
+  const overlaps = fresh.flatMap(id => assignments.filter(a => a.person_id === id && a.block_id !== block.id).flatMap(a => {
+    const b = blocks.find(x => x.id === a.block_id); if (!b) return [];
+    const bEnd = addDays(a.start_date, b.weeks * 7 - 1);
+    return a.start_date <= end && bEnd >= start ? [{ id, b, bEnd }] : [];
+  }));
+
+  const go = async () => {
+    setBusy(true); setError(null);
+    try {
+      const n = await api.assignBlock(block.id, fresh, start);
+      onDone(`${block.name}: ${n} athlete${n === 1 ? '' : 's'} start${n === 1 ? 's' : ''} ${prettyDay(start)}.${skipped.length ? ` ${skipped.length} already on it (skipped).` : ''}`);
+    } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  };
+
+  const proSection = pros.length > 0 && (
+    <><div className="small muted" style={{ fontWeight: 700 }}>PROFESSIONAL / INDIVIDUALS</div><div className="chips">{pros.map(chip)}</div></>
+  );
+  const teamSection = (
+    <>
+      <div className="small muted" style={{ fontWeight: 700 }}>WSU ATHLETES</div>
+      <div className="chips">
+        <button className="toggle" onClick={() => pick(team.map(p => p.id))}>Everyone</button>
+        <button className="toggle" onClick={() => pick(team.filter(p => p.is_pitcher).map(p => p.id))}>All pitchers</button>
+        <button className="toggle" onClick={() => pick(team.filter(p => p.is_position_player).map(p => p.id))}>All position players</button>
+        {data.groups.map(g => <button key={g.id} className="toggle" onClick={() => pick(inGroup(g.id))}>{g.name}</button>)}
+        {sel.length > 0 && <button className="toggle" onClick={() => setSel([])}>Clear</button>}
+      </div>
+      <div className="chips">{team.map(chip)}</div>
+    </>
+  );
+
+  return (
+    <div className="board-sheet-bg" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="board-sheet card" role="dialog" aria-modal="true" style={{ maxWidth: 720 }}>
+        <div className="row">
+          <div><div className="small muted">ASSIGN</div><b style={{ fontSize: 20 }}>{block.name}</b></div>
+          <button className="btn ghost small" style={{ marginLeft: 'auto' }} aria-label="Close" onClick={onClose}>✕</button>
+        </div>
+        <div className="assign-steps">
+          <div className="assign-step"><span className="assign-step-num">1</span><div className="assign-step-body">
+            <h4>When does it start?</h4>
+            <div className="chips">
+              {mondays.map(m => <button key={m} className={`toggle ${m === start ? 'on' : ''}`} onClick={() => setStart(m)}>{prettyDay(m)}{m === mainStart ? ' · team' : ''}</button>)}
+            </div>
+            <label className="field" style={{ maxWidth: 220 }}>Or another Monday<input className="input" type="date" value={start} onChange={e => setStart(e.target.value)} /></label>
+            <span className="small" style={{ color: isMonday ? 'var(--muted)' : 'var(--red)' }}>
+              {isMonday ? `${block.weeks} weeks · ${prettyDay(start)} → ${prettyDay(end)}` : 'Week 1 has to start on a Monday.'}
+            </span>
+          </div></div>
+
+          <div className="assign-step"><span className="assign-step-num">2</span><div className="assign-step-body">
+            <h4>Who gets it?</h4>
+            {side === 'pro' ? <>{proSection}{teamSection}</> : <>{teamSection}{proSection}</>}
+          </div></div>
+
+          <div className="assign-step"><span className="assign-step-num">3</span><div className="assign-step-body">
+            <h4>Check it</h4>
+            <div className="board-prep" style={{ cursor: 'default', fontSize: 14 }}>
+              {!fresh.length
+                ? (skipped.length ? `Everyone you picked is already on ${block.name}.` : 'Pick at least one athlete.')
+                : <><b>{fresh.length <= 3 ? fresh.map(name).join(', ') : `${fresh.length} athletes`}</b> start{fresh.length === 1 ? 's' : ''} <b>{block.name}</b> on <b>{prettyDay(start)}</b>.</>}
+              {skipped.length > 0 && fresh.length > 0 && <><br />{skipped.length} already on it will be skipped ({skipped.map(name).join(', ')}).</>}
+              {overlaps.map((o, i) => <div key={i} style={{ color: 'var(--gold)' }}>Heads up: {name(o.id)} is still on {o.b.name} until {prettyDay(o.bEnd)}.</div>)}
+              {fresh.length > 0 && !overlaps.length && <><br /><span className="muted">No overlap with other blocks.</span></>}
+            </div>
+            <ErrorMsg error={error} />
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <button className="btn ghost" onClick={onClose}>Cancel</button>
+              <button className="btn" disabled={!fresh.length || !isMonday || busy} onClick={go}>
+                {busy ? 'Saving…' : `Prescribe to ${fresh.length} athlete${fresh.length === 1 ? '' : 's'}`}
+              </button>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </div>
   );
 }
 

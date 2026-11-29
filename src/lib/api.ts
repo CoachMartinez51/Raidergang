@@ -40,6 +40,8 @@ export interface Api {
   savePrep(block: LiftBlock, day: BlockDay, items: PrepItem[]): Promise<LiftPrep>;
   /** Coach block editing */
   updateBlockDay(id: string, patch: BlockDayPatch): Promise<void>;
+  /** Add a lift day to a block (weekday 1 = Monday). */
+  addBlockDay(blockId: string, weekday: number, label: string, focus: BlockDay['focus']): Promise<void>;
   updateBlockExercise(id: string, patch: BlockExercisePatch): Promise<void>;
   addBlockExercise(row: NewBlockExercise): Promise<void>;
   /** Refuses if athletes already logged sets on it (those logs would be lost). */
@@ -218,6 +220,9 @@ function liveApi(sb: SupabaseClient): Api {
     async updateBlockDay(id, patch) {
       const rows = must(await sb.from('block_days').update(patch).eq('id', id).select('id')) as { id: string }[];
       if (!rows.length) throw new Error('You do not have permission to edit this lift.');
+    },
+    async addBlockDay(blockId, weekday, label, focus) {
+      must(await sb.from('block_days').insert({ block_id: blockId, weekday, label, focus, sprints: [] }).select('id'));
     },
     async updateBlockExercise(id, patch) {
       const rows = must(await sb.from('block_exercises').update(patch).eq('id', id).select('id')) as { id: string }[];

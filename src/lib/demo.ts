@@ -2,7 +2,7 @@ import { computeSessions, computeSpotlight, type SprintResult } from './sprints'
 // Demo mode: runs entirely in the browser with sample data, used until the
 // app is connected to Supabase. Nothing here leaves the device.
 import type { Api } from './api';
-import type { Assignment, LiftBlock, RehabSwitch, SetLog } from './lifts';
+import type { Assignment, BlockExercise, LiftBlock, RehabSwitch, SetLog } from './lifts';
 import type { Category, Checkin, GoodsItem, Drill, Exercise, Goal, Group, Membership, Person } from './types';
 import { addDays, isoDay } from './dates';
 import { KINDS, type ThrowDay, type ThrowKind, type ThrowLog, type ThrowProgram } from './throwing';
@@ -251,9 +251,18 @@ export function demoApi(): Api & { signInAs(email: string): void; demoAccounts()
       all.push(c); return c.id;
     },
     async updateBlockDay(id, patch) { for (const b of await demoBlocks()) for (const d of b.days) if (d.id === id) Object.assign(d, patch); },
+    async addBlockDay(blockId, weekday, label, focus) {
+      for (const b of await demoBlocks()) if (b.id === blockId) { b.days.push({ id: uid(), block_id: blockId, weekday, label, focus, prep_id: null, warmup: null, sprints: [], notes: null, exercises: [] }); b.days.sort((x, y) => x.weekday - y.weekday); }
+    },
     async updateBlockExercise(id, patch) {
       const lib = (await withLibrary()).exercises!;
-      for (const b of await demoBlocks()) for (const d of b.days) for (const e of d.exercises) if (e.id === id) {
+      const all = await demoBlocks();
+      if (patch.block_day_id) {   // moving to another day
+        let moved: BlockExercise | undefined;
+        for (const b of all) for (const d of b.days) { const i = d.exercises.findIndex(e => e.id === id); if (i >= 0) moved = d.exercises.splice(i, 1)[0]; }
+        if (moved) for (const b of all) for (const d of b.days) if (d.id === patch.block_day_id) d.exercises.push(moved);
+      }
+      for (const b of all) for (const d of b.days) for (const e of d.exercises) if (e.id === id) {
         Object.assign(e, patch);
         if ('exercise_id' in patch) { const x = lib.find(l => l.id === patch.exercise_id); e.exercise = x ? { name: x.name, video_url: x.video_url } : null; }
       }
