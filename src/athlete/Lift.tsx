@@ -20,8 +20,8 @@ interface Loaded {
   swaps: SwapRequest[];
 }
 
-/** Athletes can log (or fix) any lift from the last 7 days. */
-const LOG_BACK_DAYS = 7;
+/** Athletes can log (or fix) any lift from the last 8 days (Monday → the next Tuesday). */
+const LOG_BACK_DAYS = 8;
 const canLogOn = (date: string) => date >= addDays(isoDay(), -LOG_BACK_DAYS) && date <= addDays(isoDay(), 1);
 
 /** The lift part of the athlete's Today screen: Lift Prep, sprints, and The Meatshack. */
@@ -31,6 +31,7 @@ export function LiftToday({ me }: { me: Person }) {
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);   // block_day id the athlete tapped
   const [printing, setPrinting] = useState(false);
+  const [lastWeek, setLastWeek] = useState(false);       // looking back at last week's lifts
 
   const load = () => Promise.all([
     api.listBlocks(), api.assignmentsFor(me.id), api.rehabSwitches(me.id),
@@ -40,12 +41,18 @@ export function LiftToday({ me }: { me: Person }) {
     .catch(e => setError(e.message));
   useEffect(() => { load(); }, [me.id]);
 
-  const sched: Scheduled | null = useMemo(() => data ? scheduleFor(today, data.assignments, data.blocks) : null, [data, today]);
+  const viewDate = lastWeek ? addDays(today, -7) : today;
+  const sched: Scheduled | null = useMemo(() => data ? scheduleFor(viewDate, data.assignments, data.blocks) : null, [data, viewDate]);
 
   if (error) return <ErrorMsg error={error} />;
   if (!data) return null;
+  const weekToggle = (
+    <button className="toggle" style={{ height: 30 }} onClick={() => { setLastWeek(w => !w); setPicked(null); }}>
+      {lastWeek ? 'This week ▸' : '◂ Last week'}
+    </button>
+  );
   if (!sched) {
-    return <div className="card"><h2>The Meatshack</h2><div className="small muted">No lift block assigned for this week yet.</div></div>;
+    return <div className="card"><h2>The Meatshack</h2><div className="small muted">No lift block assigned for {lastWeek ? 'last' : 'this'} week{lastWeek ? '' : ' yet'}.</div><div>{weekToggle}</div></div>;
   }
 
   const { block, week, assignment } = sched;
@@ -55,7 +62,8 @@ export function LiftToday({ me }: { me: Person }) {
   return (
     <>
       <div className="chips" style={{ alignItems: 'center' }}>
-        <span className="small muted" style={{ marginRight: 4 }}>{block.name} · Week {week}</span>
+        {weekToggle}
+        <span className="small muted" style={{ marginRight: 4 }}>{block.name} · Week {week}{lastWeek ? ' (last week)' : ''}</span>
         <button className="toggle" style={{ height: 30, marginLeft: 'auto' }} onClick={() => setPrinting(true)}>Print / PDF</button>
         {block.days.map(d => {
           const dt = dateFor(assignment.start_date, block, week, d.weekday);
