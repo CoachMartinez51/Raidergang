@@ -210,7 +210,7 @@ select.input option { background: var(--card); }
 .alt-select.on { color: var(--text); border-color: var(--green); background: var(--green-soft); }
 .set-state { width: 18px; font-size: 14px; }
 
-.chart-tip { position: absolute; top: -6px; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none;
+.chart-tip { position: absolute; top: -6px; transform: translate(-50%, -100%); max-width: 92%; white-space: normal; pointer-events: none;
   background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 5px 9px; font-size: 13px; }
 
 /* ---- athlete lift: blocks with space between, bigger type ---- */

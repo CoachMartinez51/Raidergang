@@ -106,7 +106,7 @@ export function WeightChart({ personId, goal, title = 'Bodyweight trend', initia
           )}
         </svg>
         {hp && (
-          <div className="chart-tip" style={{ left: `${(x(hp.t) / W) * 100}%` }}>
+          <div className="chart-tip" style={tipStyle(x(hp.t) / W)}>
             <b>{hp.w} lb</b><span className="muted"> · {prettyDay(hp.d, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
           </div>
         )}
@@ -114,4 +114,11 @@ export function WeightChart({ personId, goal, title = 'Bodyweight trend', initia
       <span className="small muted">Tap or drag on the line to read a day.</span>
     </div>
   );
+}
+
+/** Keep the hover label on screen: left points open to the right, right points open to the left. */
+function tipStyle(f: number): React.CSSProperties {
+  if (f < 0.35) return { left: `${Math.max(0, f * 100 - 2)}%`, transform: 'translate(0, -100%)' };
+  if (f > 0.65) return { right: `${Math.max(0, (1 - f) * 100 - 2)}%`, transform: 'translate(0, -100%)' };
+  return { left: `${f * 100}%`, transform: 'translate(-50%, -100%)' };
 }

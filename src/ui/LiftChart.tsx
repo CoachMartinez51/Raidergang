@@ -120,7 +120,7 @@ export function LiftChart({ personId, title = 'Lifts over time' }: { personId: s
           {hp && <circle cx={x(hp.t)} cy={y(hp.top)} r="5" fill="var(--gold)" stroke="var(--card)" strokeWidth="2" />}
         </svg>
         {hp && (
-          <div className="chart-tip" style={{ left: `${(x(hp.t) / W) * 100}%` }}>
+          <div className="chart-tip" style={tipStyle(x(hp.t) / W)}>
             <b>{hp.top} lb{hp.add ? ` + ${hp.add}` : ''}</b>{hp.reps ? ` × ${hp.reps}` : ''}{hp.est ? <span className="muted"> · est. max {hp.est}</span> : null}
             <span className="muted"> · {prettyDay(hp.d, { month: 'short', day: 'numeric' })}</span>
           </div>
@@ -129,4 +129,11 @@ export function LiftChart({ personId, title = 'Lifts over time' }: { personId: s
       <span className="small muted">Heaviest set each day. Hollow dot = band / chains / releasers on top of the weight (tap it to see which). Band-only, bodyweight and rehab sets aren't counted.</span>
     </div>
   );
+}
+
+/** Keep the hover label on screen: left points open to the right, right points open to the left. */
+function tipStyle(f: number): React.CSSProperties {
+  if (f < 0.35) return { left: `${Math.max(0, f * 100 - 2)}%`, transform: 'translate(0, -100%)' };
+  if (f > 0.65) return { right: `${Math.max(0, (1 - f) * 100 - 2)}%`, transform: 'translate(0, -100%)' };
+  return { left: `${f * 100}%`, transform: 'translate(-50%, -100%)' };
 }
