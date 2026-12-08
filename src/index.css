@@ -437,3 +437,14 @@ select.input option { background: var(--card); }
 .week-sum b { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; }
 .heads-up-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
 .heads-up-row:first-of-type { border-top: none; }
+
+/* Lift add-ons (bands / chains / releasers on top of the weight) */
+.addon-add { align-self: flex-start; background: none; border: none; padding: 2px 0; color: var(--faint); font: 600 12.5px Inter, sans-serif; cursor: pointer; }
+.addon-add:hover:not(:disabled) { color: var(--gold); }
+.addon-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: none; border: none; padding: 0; cursor: pointer; text-align: left; }
+.addon-pill { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 15%, transparent); color: var(--c); font: 700 12px Inter, sans-serif; white-space: nowrap; }
+.addon-edit { font: 600 12px Inter, sans-serif; color: var(--gold); }
+.addon-box { display: flex; flex-direction: column; gap: 8px; background: var(--bg); border: 1px solid var(--gold); border-radius: 10px; padding: 10px; }
+.addon-title { font: 700 11.5px Inter, sans-serif; color: var(--gold); letter-spacing: .3px; text-transform: uppercase; }
+.addon-chip { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--muted); font: 600 13px Inter, sans-serif; cursor: pointer; }
+.addon-chip.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); }

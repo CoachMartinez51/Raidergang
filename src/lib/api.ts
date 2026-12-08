@@ -346,7 +346,10 @@ function liveApi(sb: SupabaseClient): Api {
       return must(await q.order('log_date', { ascending: false }).range(0, 4999)) as SetLog[];
     },
     async logSet(row) {
-      return must(await sb.from('set_logs').insert(row).select().single()) as SetLog;
+      // only send add-on columns when used, so logging still works before stage 22 is run
+      const r: Record<string, unknown> = { ...row };
+      if (!r.addons || !(r.addons as unknown[]).length) { delete r.addons; if (r.releaser_lb == null) delete r.releaser_lb; }
+      return must(await sb.from('set_logs').insert(r).select().single()) as SetLog;
     },
 
     async listCategories() {

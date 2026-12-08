@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { addDays, isoDay, prettyDay } from '../lib/dates';
 import {
-  ALT_OPTIONS, amountMode, dateFor, groupBlocks, pairing, exName, exVideo, isoWeekday, prescription, rxText, scheduleFor, setHasValue, setText, WEEKDAY_SHORT,
+  ADDON_COLOR, ADDON_OPTIONS, ALT_OPTIONS, amountMode, type AddonOption, dateFor, groupBlocks, pairing, exName, exVideo, isoWeekday, prescription, rxText, scheduleFor, setHasValue, setText, WEEKDAY_SHORT,
   type AltOption, type Assignment, type BlockDay, type BlockExercise, type LiftBlock, type RehabSwitch, type Scheduled, type SetLog,
 } from '../lib/lifts';
 import type { Person } from '../lib/types';
@@ -155,7 +155,8 @@ function ExerciseRow({ me, e, week, date, loggable, open, onToggle, logs, histor
 }) {
   const rx = prescription(e, week);
   const sets = rx?.sets ?? 0;
-  const bySet = new Map(logs.map(l => [l.set_number, l]));
+  // logs are newest first: keep the newest record for each set
+  const bySet = new Map([...logs].reverse().map(l => [l.set_number, l]));
   const mode = amountMode(rx?.reps);
   const perSet = e.log_type !== 'done' || mode != null;
   const doneCount = !perSet ? (bySet.get(1)?.done ? sets : 0) : [...bySet.values()].filter(setHasValue).length;
@@ -173,6 +174,7 @@ function ExerciseRow({ me, e, week, date, loggable, open, onToggle, logs, histor
       person_id: me.id, block_exercise_id: e.id, log_date: date, week, set_number: set,
       weight: cur?.weight ?? null, result: cur?.result ?? null, done: cur?.done ?? false, used_rehab: rehabOn,
       alt: cur?.alt ?? null, reps_done: cur?.reps_done ?? null, seconds_done: cur?.seconds_done ?? null,
+      addons: cur?.addons ?? null, releaser_lb: cur?.releaser_lb ?? null,
       exercise_name: exName(e), prescribed: rxText(e, week) || null, ...patch,
     } as Omit<SetLog, 'id' | 'created_at'>);
     onLogged(row);
@@ -204,7 +206,8 @@ function ExerciseRow({ me, e, week, date, loggable, open, onToggle, logs, histor
           ) : (
             Array.from({ length: sets }, (_, i) => i + 1).map(n => (
               <SetRow key={`${e.id}-${date}-${n}`} n={n} reps={rx.reps} type={e.log_type} label={e.result_label} mode={mode}
-                saved={bySet.get(n)} disabled={!loggable} onSave={patch => save(n, patch)} />
+                saved={bySet.get(n)} disabled={!loggable} onSave={patch => save(n, patch)}
+                laterSets={sets - n} onSaveLater={async patch => { for (let k = n + 1; k <= sets; k++) await save(k, patch); }} />
             ))
           )}
           <SwapAsk exerciseId={e.id} exerciseName={exName(e)} date={date} mine={swaps} onSent={onSwap} />
@@ -220,9 +223,10 @@ const sameVal = (a: string, b: string) => a.trim() === b.trim();
  * One set: weight (or result), an "Alternative" dropdown that swaps the weight for a band or
  * bodyweight on just this set, and a reps / seconds box when the prescription is AMRAP / ALAP.
  */
-function SetRow({ n, reps, type, label, mode, saved, disabled, onSave }: {
+function SetRow({ n, reps, type, label, mode, saved, disabled, onSave, laterSets, onSaveLater }: {
   n: number; reps: string; type: 'weight' | 'result' | 'done'; label: string | null; mode: 'reps' | 'seconds' | null;
   saved?: SetLog; disabled: boolean; onSave: (patch: Partial<SetLog>) => Promise<void>;
+  laterSets: number; onSaveLater: (patch: Partial<SetLog>) => Promise<void>;
 }) {
   const savedMain = type === 'weight' ? (saved?.weight != null ? String(saved.weight) : '') : (saved?.result ?? '');
   const savedAmt = mode === 'reps' ? (saved?.reps_done != null ? String(saved.reps_done) : '') : mode === 'seconds' ? (saved?.seconds_done != null ? String(saved.seconds_done) : '') : '';
@@ -282,6 +286,74 @@ function SetRow({ n, reps, type, label, mode, saved, disabled, onSave }: {
         <span className="set-state" style={{ color: state === 'error' ? 'var(--red)' : 'var(--green-text)' }} aria-live="polite">
           {state === 'saving' ? '…' : state === 'saved' ? '✓' : state === 'error' ? '!' : ''}
         </span>
+      </div>
+      {type === 'weight' && !alt && (
+        <AddonPicker saved={saved} disabled={disabled} laterSets={laterSets}
+          onSave={async (patch, later) => { await run(patch); if (later) await onSaveLater(patch); }} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Bands / chains / releasers on top of the weight. Just a small "+ Add-on" link until tapped,
+ * so it stays out of the way for anyone not using them.
+ */
+function AddonPicker({ saved, disabled, laterSets, onSave }: {
+  saved?: SetLog; disabled: boolean; laterSets: number;
+  onSave: (patch: Partial<SetLog>, later: boolean) => Promise<void>;
+}) {
+  const savedList = (saved?.addons ?? []) as AddonOption[];
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<AddonOption[]>(savedList);
+  const [lb, setLb] = useState(saved?.releaser_lb != null ? String(saved.releaser_lb) : '');
+  const [rest, setRest] = useState(laterSets > 0);
+  const [busy, setBusy] = useState(false);
+  const rel = pick.includes('Weight Releasers');
+  const lbOk = !rel || lb === '' || (/^\d+(\.\d)?$/.test(lb) && Number(lb) > 0 && Number(lb) <= 1000);
+  const toggle = (a: AddonOption) => setPick(p => (p.includes(a) ? p.filter(x => x !== a) : [...p, a]));
+  const begin = () => { setPick(savedList); setLb(saved?.releaser_lb != null ? String(saved.releaser_lb) : ''); setRest(laterSets > 0); setOpen(true); };
+  const done = async () => {
+    setBusy(true);
+    const ordered = ADDON_OPTIONS.filter(a => pick.includes(a));
+    await onSave({ addons: ordered.length ? ordered : null, releaser_lb: rel && lb ? Number(lb) : null }, rest && laterSets > 0);
+    setBusy(false); setOpen(false);
+  };
+
+  if (!open) {
+    return savedList.length ? (
+      <button className="addon-line" disabled={disabled} onClick={begin} aria-label="Change add-ons">
+        {savedList.map(a => <span key={a} className="addon-pill" style={{ '--c': ADDON_COLOR[a] } as React.CSSProperties}>+ {a === 'Weight Releasers' && saved?.releaser_lb ? `Releasers ${saved.releaser_lb} lb` : a}</span>)}
+        <span className="addon-edit">edit</span>
+      </button>
+    ) : (
+      <button className="addon-add" disabled={disabled} onClick={begin}>+ Add-on</button>
+    );
+  }
+  return (
+    <div className="addon-box">
+      <span className="addon-title">On top of the weight (pick any)</span>
+      <div className="chips">
+        {ADDON_OPTIONS.map(a => (
+          <button key={a} className={`addon-chip ${pick.includes(a) ? 'on' : ''}`} style={{ '--c': ADDON_COLOR[a] } as React.CSSProperties} onClick={() => toggle(a)}>
+            {pick.includes(a) ? '✓ ' : ''}{a}
+          </button>
+        ))}
+      </div>
+      {rel && (
+        <label className="field" style={{ maxWidth: 200 }}>Weight on the releasers (lb)
+          <input className="input" inputMode="decimal" value={lb} onChange={e => setLb(e.target.value)} placeholder="e.g. 50" style={{ borderColor: lbOk ? undefined : 'var(--red)' }} />
+        </label>
+      )}
+      {laterSets > 0 && (
+        <label className="small" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={rest} onChange={e => setRest(e.target.checked)} /> Same for the rest of my sets
+        </label>
+      )}
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn small" disabled={busy || !lbOk} onClick={done}>{busy ? 'Saving…' : 'Done'}</button>
+        <button className="btn ghost small" onClick={() => setOpen(false)}>Cancel</button>
+        {savedList.length > 0 && <button className="btn ghost small" style={{ marginLeft: 'auto' }} onClick={() => { setPick([]); }}>Clear</button>}
       </div>
     </div>
   );

@@ -67,6 +67,7 @@ export function AthleteHome({ me, preview }: { me: Person; preview?: { onExit: (
         )}
         {tab === 'lift' && (
           <>
+            {!me.is_pitcher && <ExtraGoods me={me} today={today} />}
             <LiftToday me={me} />
             <div id="sprints" className="anchor"><SprintCard me={me} /></div>
           </>
@@ -91,6 +92,14 @@ function PreThrowGoods({ me, today }: { me: Person; today: string }) {
   const t = useThrowToday(me.id);
   if (t === undefined) return <div className="card"><h2>The Goods</h2><div className="small muted">Loading…</div></div>;
   return <GoodsCard personId={me.id} note={me.goods_note} date={today} plyos={t.day ? t.day.plyos : undefined} />;
+}
+
+/** Position players: extra work from the coach (The Goods), only when something is assigned. */
+function ExtraGoods({ me, today }: { me: Person; today: string }) {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => { api.currentGoods(me.id).then(g => setN(g.length)).catch(() => setN(0)); }, [me.id]);
+  if (!n) return null;
+  return <div id="goods" className="anchor"><GoodsCard personId={me.id} note={me.goods_note} date={today} /></div>;
 }
 
 function NextButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -132,7 +141,8 @@ function Agenda({ me, go }: { me: Person; go: (t: Target) => void }) {
   const goodsCount = d.goods.filter(g => g.day === gDay || (g.day !== 'A' && g.day !== 'B')).length;
 
   const steps: { title: string; sub: string; status?: string; done?: boolean; dim?: boolean; tab: Target }[] = [];
-  if (goodsCount || me.is_pitcher) steps.push({ title: 'Pre-Throw', sub: d.goods.length ? `The Goods · ${gDay ? `Day ${gDay} · ` : ''}${goodsCount} items` : 'The Goods · nothing assigned yet', tab: 'throw#goods' });
+  if (me.is_pitcher) steps.push({ title: 'Pre-Throw', sub: d.goods.length ? `The Goods · ${gDay ? `Day ${gDay} · ` : ''}${goodsCount} items` : 'The Goods · nothing assigned yet', tab: 'throw#goods' });
+  else if (goodsCount) steps.push({ title: 'The Goods', sub: `Extra work from Coach · ${goodsCount} item${goodsCount === 1 ? '' : 's'}`, tab: 'lift#goods' });
   const td = throwToday?.day ?? null;
   if (me.is_pitcher || td) {
     if (throwToday === undefined) steps.push({ title: 'Catch Play', sub: 'Loading…', dim: true, tab: 'throw' });

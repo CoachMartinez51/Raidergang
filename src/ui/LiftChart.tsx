@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { addDays, isoDay, prettyDay } from '../lib/dates';
-import type { SetLog } from '../lib/lifts';
+import { addonText, type SetLog } from '../lib/lifts';
 
 const W = 360, H = 220, PAD = { l: 38, r: 8, t: 14, b: 24 };
 
@@ -13,7 +13,7 @@ function parsePrescribed(p: string | null): { reps: number | null; rir: number }
   return { reps: m ? Number(m[1]) : null, rir: r ? Number(r[1]) : 0 };
 }
 
-interface DayPoint { d: string; t: number; top: number; est: number | null; reps: number | null; }
+interface DayPoint { d: string; t: number; top: number; est: number | null; reps: number | null; add: string; }
 
 /** Per lift: heaviest set each day, plus an estimated max (Epley, counting reps left in the tank). */
 function buildSeries(logs: SetLog[]) {
@@ -22,10 +22,12 @@ function buildSeries(logs: SetLog[]) {
     if (l.weight == null || Number(l.weight) <= 0 || l.alt || l.used_rehab) continue;
     const w = Number(l.weight);
     const { reps, rir } = parsePrescribed(l.prescribed);
-    const est = reps && reps <= 12 ? Math.round(w * (1 + (reps + rir) / 30)) : null;
+    const add = l.addons?.length ? addonText(l) : '';
+    // bands / chains change the load through the rep, so no estimated max off those sets
+    const est = !add && reps && reps <= 12 ? Math.round(w * (1 + (reps + rir) / 30)) : null;
     const m = by.get(l.exercise_name) ?? new Map<string, DayPoint>();
     const cur = m.get(l.log_date);
-    if (!cur || w > cur.top) m.set(l.log_date, { d: l.log_date, t: Date.parse(l.log_date), top: w, est, reps });
+    if (!cur || w > cur.top || (w === cur.top && add && !cur.add)) m.set(l.log_date, { d: l.log_date, t: Date.parse(l.log_date), top: w, est, reps, add });
     by.set(l.exercise_name, m);
   }
   return new Map([...by].map(([k, m]) => [k, [...m.values()].sort((a, b) => a.t - b.t)]));
@@ -63,8 +65,8 @@ export function LiftChart({ personId, title = 'Lifts over time' }: { personId: s
 
   const header = (
     <div className="lift-stats">
-      <div><span>Last top set</span><b>{last.top} lb</b><i>{prettyDay(last.d, { month: 'short', day: 'numeric' })}{last.reps ? ` · ${last.reps} reps` : ''}</i></div>
-      <div><span>Heaviest</span><b>{best.top} lb</b><i>{prettyDay(best.d, { month: 'short', day: 'numeric' })}</i></div>
+      <div><span>Last top set</span><b>{last.top} lb</b><i>{last.add ? `+ ${last.add} · ` : ''}{prettyDay(last.d, { month: 'short', day: 'numeric' })}{last.reps ? ` · ${last.reps} reps` : ''}</i></div>
+      <div><span>Heaviest</span><b>{best.top} lb</b><i>{best.add ? `+ ${best.add} · ` : ''}{prettyDay(best.d, { month: 'short', day: 'numeric' })}</i></div>
       <div><span>Est. max</span><b>{bestEst ? `${bestEst} lb` : '–'}</b><i>{bestEst ? 'from reps + RIR' : 'needs a rep target'}</i></div>
       <div><span>Change</span><b>{change > 0 ? '+' : ''}{change} lb</b><i>since {prettyDay(first.d, { month: 'short', day: 'numeric' })}</i></div>
     </div>
@@ -113,18 +115,18 @@ export function LiftChart({ personId, title = 'Lifts over time' }: { personId: s
           <text x={W - PAD.r} y={H - 6} fontSize="11" fill="var(--muted)" textAnchor="end">{prettyDay(last.d, { month: 'short', day: 'numeric' })}</text>
           {hasEst && <path d={line(p => p.est)} fill="none" stroke="var(--green-text)" strokeWidth="2" strokeDasharray="5 4" strokeLinejoin="round" />}
           <path d={line(p => p.top)} fill="none" stroke="var(--gold)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-          {pts.map(p => <circle key={p.d} cx={x(p.t)} cy={y(p.top)} r="3" fill="var(--gold)" stroke="var(--card)" strokeWidth="1.5" />)}
+          {pts.map(p => <circle key={p.d} cx={x(p.t)} cy={y(p.top)} r={p.add ? 4 : 3} fill={p.add ? 'var(--card)' : 'var(--gold)'} stroke={p.add ? 'var(--gold)' : 'var(--card)'} strokeWidth={p.add ? 2 : 1.5} />)}
           {hp && <line x1={x(hp.t)} x2={x(hp.t)} y1={PAD.t} y2={H - PAD.b} stroke="var(--muted)" strokeWidth="1" strokeDasharray="3 3" />}
           {hp && <circle cx={x(hp.t)} cy={y(hp.top)} r="5" fill="var(--gold)" stroke="var(--card)" strokeWidth="2" />}
         </svg>
         {hp && (
           <div className="chart-tip" style={{ left: `${(x(hp.t) / W) * 100}%` }}>
-            <b>{hp.top} lb</b>{hp.reps ? ` × ${hp.reps}` : ''}{hp.est ? <span className="muted"> · est. max {hp.est}</span> : null}
+            <b>{hp.top} lb{hp.add ? ` + ${hp.add}` : ''}</b>{hp.reps ? ` × ${hp.reps}` : ''}{hp.est ? <span className="muted"> · est. max {hp.est}</span> : null}
             <span className="muted"> · {prettyDay(hp.d, { month: 'short', day: 'numeric' })}</span>
           </div>
         )}
       </div>
-      <span className="small muted">Heaviest set each day. Bands, bodyweight and rehab sets aren't counted.</span>
+      <span className="small muted">Heaviest set each day. Hollow dot = band / chains / releasers on top of the weight (tap it to see which). Band-only, bodyweight and rehab sets aren't counted.</span>
     </div>
   );
 }

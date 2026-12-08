@@ -196,8 +196,8 @@ export function demoApi(): Api & { signInAs(email: string): void; demoAccounts()
     },
     async currentGoods(personId) {
       const p = load().people.find(x => x.id === personId);
-      if (!p?.is_pitcher) return [];
-      return demoGoodsBase(personId).concat(goodsAdded.filter(g => g.person_id === personId)).filter(g => !goodsGone.has(g.id));
+      if (!p) return [];
+      return (p.is_pitcher ? demoGoodsBase(personId) : []).concat(goodsAdded.filter(g => g.person_id === personId)).filter(g => !goodsGone.has(g.id));
     },
     async removeGoods(ids) { const out = ids.filter(i => !goodsGone.has(i)); out.forEach(i => goodsGone.add(i)); return out; },
     async clearGoods(personIds, sections) {

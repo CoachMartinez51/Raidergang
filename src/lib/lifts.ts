@@ -72,6 +72,10 @@ export interface SetLog {
   prescribed: string | null;
   /** A band or bodyweight used instead of a weight for this set */
   alt?: AltOption | null;
+  /** Bands / chains / releasers on top of the weight */
+  addons?: AddonOption[] | null;
+  /** Weight on the releasers (lb), when Weight Releasers is an add-on */
+  releaser_lb?: number | null;
   /** AMRAP: reps done. ALAP: seconds held. */
   reps_done?: number | null;
   seconds_done?: number | null;
@@ -85,6 +89,16 @@ export const ALT_OPTIONS = [
 ] as const;
 export type AltOption = (typeof ALT_OPTIONS)[number];
 
+/** Add-ons that go on top of the weight (the weight stays): "100 + Orange Band". */
+export const ADDON_OPTIONS = ['Orange Band', 'Red Band', 'Green Band', 'Chains', 'Weight Releasers'] as const;
+export type AddonOption = (typeof ADDON_OPTIONS)[number];
+export const ADDON_COLOR: Record<AddonOption, string> = {
+  'Orange Band': '#E8833A', 'Red Band': '#D64545', 'Green Band': '#3FA34D', Chains: '#9AA0A6', 'Weight Releasers': '#7FA7D9',
+};
+/** "Orange Band + Weight Releasers (50 lb)" */
+export const addonText = (l: Pick<SetLog, 'addons' | 'releaser_lb'>) =>
+  (l.addons ?? []).map(a => (a === 'Weight Releasers' && l.releaser_lb ? `Weight Releasers (${l.releaser_lb} lb)` : a)).join(' + ');
+
 /** AMRAP = log reps done; ALAP = log seconds held. */
 export const amountMode = (reps: string | null | undefined): 'reps' | 'seconds' | null =>
   !reps ? null : /amrap/i.test(reps) ? 'reps' : /alap/i.test(reps) ? 'seconds' : null;
@@ -93,10 +107,12 @@ export const amountMode = (reps: string | null | undefined): 'reps' | 'seconds' 
 export const setHasValue = (l: SetLog) =>
   l.done || l.weight != null || !!l.result || !!l.alt || l.reps_done != null || l.seconds_done != null;
 
-/** Short text for one set: "185", "Red Band", "135 × 12", "45 sec". */
+/** Short text for one set: "185", "100 + Orange Band", "Red Band", "135 × 12", "45 sec". */
 export function setText(l: SetLog): string {
   if (l.done && l.weight == null && !l.alt && l.reps_done == null && l.seconds_done == null && !l.result) return '✓';
-  const main = l.alt ?? (l.weight != null ? String(l.weight) : l.result ?? '');
+  const add = !l.alt && l.addons?.length ? addonText(l) : '';
+  const base = l.alt ?? (l.weight != null ? String(l.weight) : l.result ?? '');
+  const main = add ? (base ? `${base} + ${add}` : `+ ${add}`) : base;
   const amt = l.reps_done != null ? `${l.reps_done} reps` : l.seconds_done != null ? `${l.seconds_done} sec` : '';
   return [main, amt].filter(Boolean).join(main && amt ? ' × ' : '');
 }

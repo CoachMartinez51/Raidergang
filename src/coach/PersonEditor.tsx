@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { prettyDay } from '../lib/dates';
-import { emptyPerson, fullName, type Checkin, type Goal, type GoalKind, type Person, type PersonDraft } from '../lib/types';
+import { emptyPerson, fullName, GOODS_LABELS, type Checkin, type Drill, type Goal, type GoalKind, type GoodsSection, type Person, type PersonDraft } from '../lib/types';
 import { ErrorMsg, RpeBadge } from '../ui/common';
 import type { RosterData } from './CoachHome';
 import { GoodsCard } from '../ui/Goods';
@@ -23,6 +23,7 @@ export function PersonEditor({ me, person, data, onClose, onSaved }: {
   const canEdit = me.coach_can_edit;
   const isAdmin = me.is_admin;
   const [d, setD] = useState<PersonDraft>(() => person ? { ...person } : emptyPerson());
+  const [goodsKey, setGoodsKey] = useState(0);
   const [ptab, setPtab] = useState<PTab>('info');
   const [aliases, setAliases] = useState((person?.aliases ?? []).join(', '));
   const [groupIds, setGroupIds] = useState<string[]>(() => person ? data.members.filter(m => m.person_id === person.id).map(m => m.group_id) : []);
@@ -99,7 +100,7 @@ export function PersonEditor({ me, person, data, onClose, onSaved }: {
         {ro && <div className="msg info">You have view-only access.</div>}
         {!isNew && (
           <nav className="tabs tabs-even card-tabs" aria-label="Player sections">
-            {([['info', 'Info'], ['lift', 'Lift'], ...(person!.is_pitcher ? [['throw', 'Throw'], ['goods', 'Goods']] : [])] as [PTab, string][]).map(([k, l]) => (
+            {([['info', 'Info'], ['lift', 'Lift'], ...(person!.is_pitcher ? [['throw', 'Throw']] : []), ...(!person!.is_coach ? [['goods', 'Goods']] : [])] as [PTab, string][]).map(([k, l]) => (
               <button key={k} className={`tab ${ptab === k ? 'on' : ''}`} onClick={() => setPtab(k)}>{l}</button>
             ))}
           </nav>
@@ -212,7 +213,8 @@ export function PersonEditor({ me, person, data, onClose, onSaved }: {
             </label>
             {!ro && (d.goods_note ?? '') !== (person!.goods_note ?? '') && <button className="btn small" style={{ alignSelf: 'flex-start' }} disabled={!valid || busy} onClick={save}>{busy ? 'Saving…' : 'Save note'}</button>}
           </div>
-          <GoodsCard personId={person!.id} note={d.goods_note} editable={!ro} />
+          {!ro && <AddGoods person={person!} onAdded={() => setGoodsKey(k => k + 1)} />}
+          <GoodsCard key={goodsKey} personId={person!.id} note={d.goods_note} editable={!ro} />
         </>}
       </div>
     </div>
@@ -241,6 +243,73 @@ function ReminderRow({ person, canEdit }: { person: Person; canEdit: boolean }) 
           : 'Ask again puts the “turn on the 11 AM reminder” card back on his Today, even if he tapped Not now.'}
       </span>
       {error && <span className="small" style={{ color: 'var(--red)' }}>{error}</span>}
+    </div>
+  );
+}
+
+/** Add one Library exercise or drill straight to this player's Goods (pitchers or position players). */
+function AddGoods({ person, onAdded }: { person: Person; onAdded: () => void }) {
+  const [lib, setLib] = useState<{ id: string; name: string; drill: boolean }[]>([]);
+  const [name, setName] = useState('');
+  const [section, setSection] = useState<GoodsSection>('correctives');
+  const [day, setDay] = useState<'A' | 'B' | 'both' | 'any'>(person.is_pitcher ? 'A' : 'any');
+  const [dose, setDose] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    Promise.all([api.listExercises(), api.listDrills().catch(() => [] as Drill[])]).then(([ex, dr]) => setLib([
+      ...ex.filter(e => e.active).map(e => ({ id: e.id, name: e.name, drill: false })),
+      ...(person.is_pitcher ? dr.map(d => ({ id: d.id, name: d.name, drill: true })) : []),
+    ])).catch(() => {});
+  }, [person.is_pitcher]);
+  const hit = lib.find(l => l.name.toLowerCase() === name.trim().toLowerCase());
+  const sections = (Object.keys(GOODS_LABELS) as GoodsSection[]).filter(k => person.is_pitcher || !/plyos|feels/.test(k));
+  const daySection = section === 'soft_tissue' || section === 'correctives';
+  const add = async () => {
+    if (!hit) return;
+    setBusy(true); setError(null); setMsg(null);
+    const days: ('A' | 'B' | 'any')[] = !daySection ? ['any'] : day === 'both' ? ['A', 'B'] : [day];
+    try {
+      await api.prescribeGoods(days.map(dy => ({
+        person_id: person.id, day: dy, section, exercise_id: hit.drill ? null : hit.id, drill_id: hit.drill ? hit.id : null,
+        dose: dose.trim() || null, balls: null, note: note.trim() || null, sort_order: 999,
+      })));
+      setMsg(`Added ${hit.name}.`); setName(''); setDose(''); setNote(''); onAdded();
+    } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <div className="card" style={{ gap: 8 }}>
+      <b>Add to {person.first_name}'s Goods</b>
+      <input className="input" list={`goods-lib-${person.id}`} placeholder="Search the Library…" value={name} onChange={e => { setName(e.target.value); setMsg(null); }} />
+      <datalist id={`goods-lib-${person.id}`}>{lib.map(l => <option key={(l.drill ? 'd' : 'e') + l.id} value={l.name} />)}</datalist>
+      {name.trim() && !hit && <span className="small muted">Pick a name from the list. Not there? Add it in Library first so it has a video.</span>}
+      <div className="grid2">
+        <label className="field">Section
+          <select className="input" value={section} onChange={e => setSection(e.target.value as GoodsSection)}>
+            {sections.map(k => <option key={k} value={k}>{GOODS_LABELS[k]}</option>)}
+          </select>
+        </label>
+        {daySection && (
+          <label className="field">Day
+            <select className="input" value={day} onChange={e => setDay(e.target.value as typeof day)}>
+              <option value="any">Every day</option><option value="A">Day A</option><option value="B">Day B</option><option value="both">Day A and B</option>
+            </select>
+          </label>
+        )}
+      </div>
+      <div className="grid2">
+        <label className="field">Sets / reps (optional)<input className="input" value={dose} onChange={e => setDose(e.target.value)} placeholder="2 x 10 ea" /></label>
+        <label className="field">Note (optional)<input className="input" value={note} onChange={e => setNote(e.target.value)} /></label>
+      </div>
+      <ErrorMsg error={error} />
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn" disabled={!hit || busy} onClick={add}>{busy ? 'Adding…' : 'Add to Goods'}</button>
+        {msg && <span className="small" style={{ color: 'var(--green-text)' }}>{msg}</span>}
+      </div>
+      {!person.is_pitcher && <span className="small muted">He sees it at the top of his Lift tab, and on Today.</span>}
     </div>
   );
 }

@@ -78,7 +78,8 @@ export function GoodsCard({ personId, title = 'The Goods', note, date, allDays, 
   if (!items.length) {
     return <div className="card"><h2>{title}</h2>{noteBox}{undoBar}<div className="small muted">Nothing assigned yet.</div></div>;
   }
-  const by = (s: GoodsSection, d?: 'A' | 'B') => items.filter(i => i.section === s && (!d || i.day === d)).sort((a, b) => a.sort_order - b.sort_order);
+  // 'any' = every day, so it shows on Day A, Day B and days with no A/B
+  const by = (s: GoodsSection, d?: 'A' | 'B' | null) => items.filter(i => i.section === s && (d === undefined || i.day === d || i.day === 'any')).sort((a, b) => a.sort_order - b.sort_order);
   const hasDays = items.some(i => i.day === 'A' || i.day === 'B');
   return (
     <div className="card" style={{ gap: 6 }}>
@@ -94,7 +95,7 @@ export function GoodsCard({ personId, title = 'The Goods', note, date, allDays, 
       </div>
       {noteBox}
       {undoBar}{errBox}
-      {day && DAY_SECTIONS.map(s => <Section key={s} title={GOODS_LABELS[s]} items={by(s, day)} onRemove={remove} />)}
+      {DAY_SECTIONS.map(s => <Section key={s} title={GOODS_LABELS[s]} items={by(s, day ?? null)} onRemove={remove} />)}
       {ANY_SECTIONS.filter(s => !plyos || !s.endsWith('_plyos') || (plyos === 'full') || (plyos === 'half' && s === 'half_plyos'))
         .map(s => <Section key={s} title={GOODS_LABELS[s]} items={by(s)} onRemove={remove} />)}
       {plyos === 'none' && items.some(i => i.section.endsWith('_plyos')) && <div className="small muted">No plyos today: it's an off day for your arm.</div>}
