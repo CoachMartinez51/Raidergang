@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { exName, WEEKDAY_LONG, type BlockDay, type BlockExercise, type LiftBlock, type WeekRx } from '../lib/lifts';
-import type { Exercise, Person } from '../lib/types';
+import { pickable, type Exercise, type Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
 import { RehabPicker, useRehabMatch } from './RehabPicker';
 import { PrepEditor } from '../ui/Prep';
@@ -200,7 +200,7 @@ function AllWeeksEditor({ block, day, ex, library, onCancel, onSaved }: {
           <input className="input" list="board-library" value={name} onChange={e => setName(e.target.value)} placeholder="Start typing…" autoFocus={!ex} />
         </label>
       </div>
-      <datalist id="board-library">{library.map(l => <option key={l.id} value={l.name} />)}</datalist>
+      <datalist id="board-library">{library.filter(pickable).map(l => <option key={l.id} value={l.name} />)}</datalist>
       {name.trim() && <span className="small" style={{ color: match ? 'var(--green-text)' : 'var(--muted)' }}>{match ? (match.video_url ? 'From the Library, with video' : 'From the Library (no video yet)') : 'Not in the Library: saved as a custom name with no video'}</span>}
 
       <div className="board-week-rows">

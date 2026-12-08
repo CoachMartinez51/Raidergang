@@ -111,6 +111,23 @@ export interface Exercise {
 }
 export type ExerciseDraft = Omit<Exercise, 'id'>;
 
+/** Library subcategories hidden from searches and pickers for now (still in the database; "Show retired" shows them). */
+export const HIDDEN_SUBCATEGORIES = ['Impulses'];
+export const isHiddenExercise = (e: Pick<Exercise, 'subcategory'>) => !!e.subcategory && HIDDEN_SUBCATEGORIES.includes(e.subcategory);
+/** Active and not hidden: OK to offer in a search / picker. */
+export const pickable = (e: Pick<Exercise, 'active' | 'subcategory'>) => e.active && !isHiddenExercise(e);
+
+/** Every "Category > Subcategory" an exercise lives in (its own spot + also fits). */
+const placesOf = (e: Exercise) => [`${e.category} > ${e.subcategory ?? ''}`, ...(e.extra_fits ?? []), ...(e.also_fits ?? '').split(/[;,\n]/).map(x => x.trim()).filter(Boolean)];
+/** Which Library exercises belong in a Goods section (plyos use throwing drills instead). */
+export function fitsGoodsSection(e: Exercise, section: GoodsSection): boolean {
+  const places = placesOf(e);
+  if (section === 'soft_tissue') return places.some(p => /soft tissue/i.test(p));
+  if (section === 'correctives') return places.some(p => /corrective work|coaching explanations/i.test(p) && !/soft tissue/i.test(p));
+  if (section === 'feels') return places.some(p => /pre-throw|med ball/i.test(p));
+  return false;
+}
+
 export const DRILL_TYPES = ['Stationary', 'Dynamic', 'Finisher', 'Athletic'] as const;
 export const DRILL_FOCUS = [
   'Direction', 'Back Leg', 'Front Leg', 'Arm Action', 'Athleticism', 'Drift', 'Relaxation / Early Extension', 'Front Side',

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import type { BlockDay, LiftBlock, PrepItem } from '../lib/lifts';
-import type { Exercise } from '../lib/types';
+import { pickable, type Exercise } from '../lib/types';
 import { ErrorMsg } from './common';
 
 /** Read-only Lifting Prep list (used by athletes and in the coach's block view). */
@@ -38,7 +38,7 @@ export function PrepEditor({ block, day, onSaved, onCancel }: { block: LiftBlock
   useEffect(() => { if (!libCache) api.listExercises().then(l => { libCache = l; setLib(l); }).catch(() => {}); }, []);
 
   const term = q.trim().toLowerCase();
-  const results = useMemo(() => !term ? [] : lib.filter(e => e.active && (e.name.toLowerCase().includes(term) || e.old_names.some(o => o.toLowerCase().includes(term)))).slice(0, 8), [lib, term]);
+  const results = useMemo(() => !term ? [] : lib.filter(e => pickable(e) && (e.name.toLowerCase().includes(term) || e.old_names.some(o => o.toLowerCase().includes(term)))).slice(0, 8), [lib, term]);
 
   const move = (i: number, d: -1 | 1) => setItems(x => { const y = [...x]; const j = i + d; if (j < 0 || j >= y.length) return y; [y[i], y[j]] = [y[j], y[i]]; return y; });
   const set = (i: number, patch: Partial<PrepItem>) => setItems(x => x.map((it, k) => (k === i ? { ...it, ...patch } : it)));

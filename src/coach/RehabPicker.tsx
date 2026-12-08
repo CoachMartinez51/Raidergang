@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { Exercise } from '../lib/types';
+import { pickable, type Exercise } from '../lib/types';
 
 /**
  * Rehab option: type to search the Library (gets its video), or type anything else (text only).
@@ -12,7 +12,7 @@ export function RehabPicker({ value, onChange, library, id }: {
   return (
     <label className="field">Rehab option (optional)
       <input className="input" list={id} value={value} onChange={e => onChange(e.target.value)} placeholder="Search the Library, or type it out" />
-      <datalist id={id}>{library.filter(l => l.active).map(l => <option key={l.id} value={l.name} />)}</datalist>
+      <datalist id={id}>{library.filter(pickable).map(l => <option key={l.id} value={l.name} />)}</datalist>
       {value.trim() && (
         <span className="small" style={{ color: match ? 'var(--green-text)' : 'var(--muted)' }}>
           {match ? (match.video_url ? '✓ From the Library, athletes get its video' : '✓ From the Library (no video yet)') : 'Typed in: no video. Pick from the list to add one.'}

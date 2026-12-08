@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { prettyDay } from '../lib/dates';
-import { autoDose, emptyPerson, fullName, GOODS_LABELS, type Checkin, type Drill, type Goal, type GoalKind, type GoodsSection, type Person, type PersonDraft } from '../lib/types';
+import { autoDose, emptyPerson, fitsGoodsSection, fullName, GOODS_LABELS, pickable, type Checkin, type Drill, type Exercise, type Goal, type GoalKind, type GoodsSection, type Person, type PersonDraft } from '../lib/types';
 import { ErrorMsg, RpeBadge } from '../ui/common';
 import type { RosterData } from './CoachHome';
 import { GoodsCard } from '../ui/Goods';
@@ -247,70 +247,93 @@ function ReminderRow({ person, canEdit }: { person: Person; canEdit: boolean }) 
   );
 }
 
-/** Add one Library exercise or drill straight to this player's Goods (pitchers or position players). */
+/** Add one Library exercise or drill straight to this player's Goods: pick the section first, then search just that part of the Library. */
 function AddGoods({ person, onAdded }: { person: Person; onAdded: () => void }) {
-  const [lib, setLib] = useState<{ id: string; name: string; drill: boolean }[]>([]);
-  const [name, setName] = useState('');
+  const [exercises, setExercises] = useState<Exercise[]>([]);
+  const [drills, setDrills] = useState<Drill[]>([]);
   const [section, setSection] = useState<GoodsSection>('correctives');
+  const [q, setQ] = useState('');
+  const [picked, setPicked] = useState<{ id: string; name: string; drill: boolean } | null>(null);
   const [day, setDay] = useState<'A' | 'B' | 'both' | 'any'>(person.is_pitcher ? 'A' : 'any');
   const [dose, setDose] = useState('');
+  const [typed, setTyped] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    Promise.all([api.listExercises(), api.listDrills().catch(() => [] as Drill[])]).then(([ex, dr]) => setLib([
-      ...ex.filter(e => e.active).map(e => ({ id: e.id, name: e.name, drill: false })),
-      ...(person.is_pitcher ? dr.map(d => ({ id: d.id, name: d.name, drill: true })) : []),
-    ])).catch(() => {});
+    Promise.all([api.listExercises(), person.is_pitcher ? api.listDrills().catch(() => [] as Drill[]) : Promise.resolve([] as Drill[])])
+      .then(([ex, dr]) => { setExercises(ex.filter(pickable)); setDrills(dr.filter(d => d.active)); }).catch(() => {});
   }, [person.is_pitcher]);
-  const hit = lib.find(l => l.name.toLowerCase() === name.trim().toLowerCase());
-  // fill in the standard dose (drills 1-2 x 5-8, soft tissue 1-3 min) unless the coach typed their own
-  const auto = autoDose(section, !!hit?.drill);
-  const [typed, setTyped] = useState(false);
+
+  const isPlyo = section.endsWith('_plyos');
+  const term = q.trim().toLowerCase();
+  const pool = useMemo(() => (isPlyo
+    ? drills.map(d => ({ id: d.id, name: d.name, drill: true, sub: d.drill_type ?? '' }))
+    : exercises.filter(e => fitsGoodsSection(e, section)).map(e => ({ id: e.id, name: e.name, drill: false, sub: e.subcategory ?? '' })))
+    .filter(x => !term || x.name.toLowerCase().includes(term))
+    .sort((a, b) => a.name.localeCompare(b.name)), [isPlyo, drills, exercises, section, term]);
+
+  // the standard dose (drills 1-2 x 5-8, soft tissue 1-3 min) unless the coach typed their own
+  const auto = autoDose(section, !!picked?.drill);
   useEffect(() => { if (!typed) setDose(auto); }, [auto, typed]);
   const sections = (Object.keys(GOODS_LABELS) as GoodsSection[]).filter(k => person.is_pitcher || !/plyos|feels/.test(k));
   const daySection = section === 'soft_tissue' || section === 'correctives';
+  const pickSection = (k: GoodsSection) => { setSection(k); setPicked(null); setQ(''); setMsg(null); };
+
   const add = async () => {
-    if (!hit) return;
+    if (!picked) return;
     setBusy(true); setError(null); setMsg(null);
     const days: ('A' | 'B' | 'any')[] = !daySection ? ['any'] : day === 'both' ? ['A', 'B'] : [day];
     try {
       await api.prescribeGoods(days.map(dy => ({
-        person_id: person.id, day: dy, section, exercise_id: hit.drill ? null : hit.id, drill_id: hit.drill ? hit.id : null,
+        person_id: person.id, day: dy, section, exercise_id: picked.drill ? null : picked.id, drill_id: picked.drill ? picked.id : null,
         dose: dose.trim() || null, balls: null, note: note.trim() || null, sort_order: 999,
       })));
-      setMsg(`Added ${hit.name}.`); setName(''); setTyped(false); setNote(''); onAdded();
+      setMsg(`Added ${picked.name}.`); setPicked(null); setQ(''); setTyped(false); setNote(''); onAdded();
     } catch (e) { setError((e as Error).message); }
     setBusy(false);
   };
+
   return (
     <div className="card" style={{ gap: 8 }}>
       <b>Add to {person.first_name}'s Goods</b>
-      <input className="input" list={`goods-lib-${person.id}`} placeholder="Search the Library…" value={name} onChange={e => { setName(e.target.value); setMsg(null); }} />
-      <datalist id={`goods-lib-${person.id}`}>{lib.map(l => <option key={(l.drill ? 'd' : 'e') + l.id} value={l.name} />)}</datalist>
-      {name.trim() && !hit && <span className="small muted">Pick a name from the list. Not there? Add it in Library first so it has a video.</span>}
+      <div className="chips">
+        {sections.map(k => <button key={k} className={`toggle ${section === k ? 'on' : ''}`} onClick={() => pickSection(k)}>{GOODS_LABELS[k]}</button>)}
+      </div>
+      {!picked ? (
+        <>
+          <input className="input" placeholder={`Search ${isPlyo ? 'throwing drills' : GOODS_LABELS[section].toLowerCase()}…`} value={q} onChange={e => { setQ(e.target.value); setMsg(null); }} />
+          <div className="goods-pick-list">
+            {pool.map(x => (
+              <button key={(x.drill ? 'd' : 'e') + x.id} className="goods-pick" onClick={() => { setPicked(x); setMsg(null); }}>
+                <span>{x.name}</span>{x.sub && <span className="small muted">{x.sub}</span>}
+              </button>
+            ))}
+            {!pool.length && <span className="small muted" style={{ padding: 8 }}>{term ? 'Nothing matches.' : 'Nothing in this part of the Library yet.'} Add it in Library first so it has a video.</span>}
+          </div>
+          <span className="small muted">{pool.length} {isPlyo ? 'throwing drill' : 'exercise'}{pool.length === 1 ? '' : 's'}{term ? ' match' : ' in ' + GOODS_LABELS[section]}</span>
+        </>
+      ) : (
+        <div className="row goods-picked">
+          <b style={{ flex: 1 }}>{picked.name}</b>
+          <button className="btn ghost small" onClick={() => setPicked(null)}>Change</button>
+        </div>
+      )}
       <div className="grid2">
-        <label className="field">Section
-          <select className="input" value={section} onChange={e => setSection(e.target.value as GoodsSection)}>
-            {sections.map(k => <option key={k} value={k}>{GOODS_LABELS[k]}</option>)}
-          </select>
-        </label>
-        {daySection && (
+        <label className="field">Sets / reps (optional)<input className="input" value={dose} onChange={e => { setDose(e.target.value); setTyped(true); }} placeholder="2 x 10 ea" /></label>
+        {daySection ? (
           <label className="field">Day
             <select className="input" value={day} onChange={e => setDay(e.target.value as typeof day)}>
               <option value="any">Every day</option><option value="A">Day A</option><option value="B">Day B</option><option value="both">Day A and B</option>
             </select>
           </label>
-        )}
+        ) : <span />}
       </div>
-      <div className="grid2">
-        <label className="field">Sets / reps (optional)<input className="input" value={dose} onChange={e => { setDose(e.target.value); setTyped(true); }} placeholder="2 x 10 ea" /></label>
-        <label className="field">Note (optional)<input className="input" value={note} onChange={e => setNote(e.target.value)} /></label>
-      </div>
+      <label className="field">Note (optional)<input className="input" value={note} onChange={e => setNote(e.target.value)} /></label>
       <ErrorMsg error={error} />
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn" disabled={!hit || busy} onClick={add}>{busy ? 'Adding…' : 'Add to Goods'}</button>
+        <button className="btn" disabled={!picked || busy} onClick={add}>{busy ? 'Adding…' : 'Add to Goods'}</button>
         {msg && <span className="small" style={{ color: 'var(--green-text)' }}>{msg}</span>}
       </div>
       {!person.is_pitcher && <span className="small muted">He sees it at the top of his Lift tab, and on Today.</span>}

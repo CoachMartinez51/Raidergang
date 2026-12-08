@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { exName, rxText, WEEKDAY_SHORT, type BlockDay, type BlockExercise, type LiftBlock, type WeekRx } from '../lib/lifts';
-import type { Exercise, Person } from '../lib/types';
+import { pickable, type Exercise, type Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
 import { RehabPicker, useRehabMatch } from './RehabPicker';
 import { PrepEditor } from '../ui/Prep';
@@ -164,7 +164,7 @@ export function ExerciseEditor({ block, day, ex, week, library, onCancel, onSave
           <input className="input" list="library-names" value={name} onChange={e => setName(e.target.value)} placeholder="Start typing…" />
         </label>
       </div>
-      <datalist id="library-names">{library.map(l => <option key={l.id} value={l.name} />)}</datalist>
+      <datalist id="library-names">{library.filter(pickable).map(l => <option key={l.id} value={l.name} />)}</datalist>
       {name.trim() && <span className="small" style={{ color: match ? 'var(--green-text)' : 'var(--muted)' }}>{match ? (match.video_url ? 'From the Library, with video' : 'From the Library (no video yet)') : 'Not in the Library: saved as a custom name with no video'}</span>}
       <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr 1fr', gap: 8 }}>
         <label className="field">Sets<input className="input" inputMode="numeric" value={sets} onChange={e => setSets(e.target.value)} /></label>

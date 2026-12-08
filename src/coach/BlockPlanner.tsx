@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { exName, groupBlocks, pairing, WEEKDAY_SHORT, type BlockDay, type BlockExercise, type LiftBlock, type WeekRx } from '../lib/lifts';
-import type { Exercise, Person } from '../lib/types';
+import { pickable, type Exercise, type Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
 import { PrepEditor } from '../ui/Prep';
 import { DayEditor, ExerciseEditor } from './BlockEditor';
@@ -64,7 +64,7 @@ export function BlockPlanner({ me, block, week, onChanged }: { me: Person; block
 
   return (
     <div className="planner">
-      <datalist id="planner-library">{library.map(l => <option key={l.id} value={l.name} />)}</datalist>
+      <datalist id="planner-library">{library.filter(pickable).map(l => <option key={l.id} value={l.name} />)}</datalist>
       <div className="chips">
         {block.days.map(d => (
           <button key={d.id} className={`toggle ${d.id === day.id ? 'on' : ''}`} onClick={() => setDayId(d.id)}>

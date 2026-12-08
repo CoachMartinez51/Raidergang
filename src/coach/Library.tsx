@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
-import { DRILL_FOCUS, DRILL_TYPES, fitsOf, type LibrarySync, type Category, type Drill, type DrillDraft, type Exercise, type ExerciseDraft, type Person } from '../lib/types';
+import { pickable, DRILL_FOCUS, DRILL_TYPES, fitsOf, type LibrarySync, type Category, type Drill, type DrillDraft, type Exercise, type ExerciseDraft, type Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
 import { ClearGoods } from './ClearGoods';
 import { MultiSelect } from '../ui/MultiSelect';
@@ -35,7 +35,7 @@ export function Library({ me }: { me: Person }) {
 
   const groupedExercises = useMemo(() => {
     const rows = (exercises ?? [])
-      .filter(e => showInactive || e.active)
+      .filter(e => showInactive || pickable(e))
       .filter(e => match(term, e.name, e.category, e.subcategory, e.also_fits, e.old_names, e.extra_fits));
     // each exercise shows under its own spot and every spot it also fits
     const groups = new Map<string, Exercise[]>();
@@ -68,7 +68,7 @@ export function Library({ me }: { me: Person }) {
       <div className="row" style={{ flexWrap: 'wrap' }}>
         <input className="input" style={{ maxWidth: 360 }} placeholder={kind === 'exercises' ? 'Search exercises, old names…' : 'Search drills, ball type…'} value={q} onChange={e => setQ(e.target.value)} />
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className={`toggle ${showInactive ? 'on' : ''}`} onClick={() => setShowInactive(s => !s)}>Show retired</button>
+          <button className={`toggle ${showInactive ? 'on' : ''}`} onClick={() => setShowInactive(s => !s)}>Show retired &amp; hidden</button>
           {me.coach_can_edit && <button className="btn ghost small" onClick={() => setClearing(true)}>Clear Goods…</button>}
           {me.coach_can_edit && <button className="btn small" onClick={() => setEditing('new')}>+ Add {kind === 'exercises' ? 'exercise' : 'drill'}</button>}
         </div>
