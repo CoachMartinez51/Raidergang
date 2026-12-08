@@ -448,3 +448,8 @@ select.input option { background: var(--card); }
 .addon-title { font: 700 11.5px Inter, sans-serif; color: var(--gold); letter-spacing: .3px; text-transform: uppercase; }
 .addon-chip { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--muted); font: 600 13px Inter, sans-serif; cursor: pointer; }
 .addon-chip.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); }
+
+/* Goods drag to reorder (coach) */
+.goods-handle { flex: 0 0 auto; width: 28px; min-height: 36px; display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 18px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; margin-right: 2px; }
+.goods-handle:active { cursor: grabbing; color: var(--gold); }
+.goods-item.dragging { background: var(--goldsoft, #241F12); outline: 1px solid var(--gold); border-radius: 8px; }

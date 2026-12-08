@@ -110,6 +110,8 @@ export interface Api {
   /** Announcements showing on `day` (athletes), or everything from the last 2 weeks on (coaches: day = null). */
   announcements(day: string | null): Promise<Announcement[]>;
   postAnnouncement(body: string, startsOn: string, endsOn: string): Promise<void>;
+  /** Save a new order for Goods items (first id = top). */
+  reorderGoods(ids: string[]): Promise<void>;
   removeAnnouncement(id: string): Promise<void>;
   /** Undo a remove / clear. */
   restoreGoods(ids: string[]): Promise<number>;
@@ -446,6 +448,11 @@ function liveApi(sb: SupabaseClient): Api {
       const rows = must(await sb.from('announcements').update({ active: false }).eq('id', id).select('id')) as { id: string }[];
       if (!rows.length) throw new Error('Not removed: you have view-only access.');
     },
+    async reorderGoods(ids) {
+      const res = await Promise.all(ids.map((id, i) => sb.from('goods_items').update({ sort_order: (i + 1) * 10 }).eq('id', id).select('id')));
+      for (const r of res) must(r);
+      if (res.some(r => !(r.data ?? []).length)) throw new Error('Order not saved: you have view-only access.');
+    },
     async restoreGoods(ids) {
       let n = 0;
       for (let i = 0; i < ids.length; i += 100) {
@@ -502,7 +509,7 @@ export function setPreviewing(on: boolean) { previewing = on; }
 const WRITES = new Set<string>([
   'signOut', 'addPerson', 'updatePerson', 'createGroup', 'setGroups', 'addGoal', 'saveCheckin',
   'savePrep', 'updateBlockDay', 'updateBlockExercise', 'addBlockExercise', 'removeBlockExercise', 'assignBlock', 'endAssignment', 'copyBlock', 'addBlockDay', 'updateBlock', 'deleteBlock', 'createBlock', 'askSwap', 'resolveSwap', 'markAnnouncementsSeen', 'setRehab', 'logSet', 'saveExercise', 'saveDrill',
-  'updateVideo', 'rematchVideos', 'logSprint', 'removeSprint', 'prescribeGoods', 'removeGoods', 'clearGoods', 'restoreGoods', 'savePushSubscription', 'sendTestPush', 'pushAskAgain', 'postAnnouncement', 'removeAnnouncement', 'saveThrowDay', 'copyThrowProgram', 'logThrow', 'setThrowProgram', 'setThrowVelo',
+  'updateVideo', 'rematchVideos', 'logSprint', 'removeSprint', 'prescribeGoods', 'removeGoods', 'clearGoods', 'restoreGoods', 'savePushSubscription', 'sendTestPush', 'pushAskAgain', 'postAnnouncement', 'removeAnnouncement', 'reorderGoods', 'saveThrowDay', 'copyThrowProgram', 'logThrow', 'setThrowProgram', 'setThrowVelo',
 ]);
 const fakeSaved = (row: object) => ({
   id: `preview-${Math.random().toString(36).slice(2)}`, created_at: new Date().toISOString(),

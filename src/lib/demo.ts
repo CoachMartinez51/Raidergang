@@ -101,6 +101,7 @@ function demoThrowRange(programId: string, from: string, to: string) {
 
 const goodsGone = new Set<string>();
 const goodsAdded: GoodsItem[] = [];
+const goodsOrder = new Map<string, number>();
 function demoGoodsBase(personId: string): GoodsItem[] {
       const mk = (day: GoodsItem['day'], section: GoodsItem['section'], name: string, dose: string, i: number, balls: string | null = null): GoodsItem =>
         ({ id: `${personId}-${section}-${day}-${i}`, person_id: personId, day, section, sort_order: i, name, dose, balls, note: null, video_url: 'https://youtube.com' });
@@ -197,7 +198,10 @@ export function demoApi(): Api & { signInAs(email: string): void; demoAccounts()
     async currentGoods(personId) {
       const p = load().people.find(x => x.id === personId);
       if (!p) return [];
-      return (p.is_pitcher ? demoGoodsBase(personId) : []).concat(goodsAdded.filter(g => g.person_id === personId)).filter(g => !goodsGone.has(g.id));
+      return (p.is_pitcher ? demoGoodsBase(personId) : []).map(g => (goodsOrder.has(g.id) ? { ...g, sort_order: goodsOrder.get(g.id)! } : g)).concat(goodsAdded.filter(g => g.person_id === personId)).filter(g => !goodsGone.has(g.id));
+    },
+    async reorderGoods(ids) {
+      ids.forEach((id, i) => { goodsOrder.set(id, (i + 1) * 10); const g = goodsAdded.find(x => x.id === id); if (g) g.sort_order = (i + 1) * 10; });
     },
     async removeGoods(ids) { const out = ids.filter(i => !goodsGone.has(i)); out.forEach(i => goodsGone.add(i)); return out; },
     async clearGoods(personIds, sections) {
