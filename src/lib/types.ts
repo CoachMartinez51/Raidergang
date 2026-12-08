@@ -161,7 +161,15 @@ export interface GoodsItem {
   balls: string | null;
   note: string | null;
   video_url: string | null;
+  exercise_id?: string | null;
+  drill_id?: string | null;
 }
+/** Standard doses filled in automatically: throwing drills 1-2 x 5-8, soft tissue 1-3 min. */
+export const DRILL_DOSE = '1-2 x 5-8';
+export const SOFT_TISSUE_DOSE = '1-3 min';
+export const autoDose = (section: GoodsSection, isDrill: boolean) =>
+  isDrill || section.endsWith('_plyos') ? DRILL_DOSE : section === 'soft_tissue' ? SOFT_TISSUE_DOSE : '';
+
 export const GOODS_LABELS: Record<GoodsSection, string> = {
   soft_tissue: 'Soft tissue', correctives: 'Correctives', feels: 'Feels (pre-throw)',
   half_plyos: 'Half plyos', full_plyos: 'Full plyos',

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
-import { fullName, GOODS_LABELS, type Drill, type Exercise, type GoodsSection, type NewGoodsItem, type Person } from '../lib/types';
+import { autoDose, fullName, GOODS_LABELS, type Drill, type Exercise, type GoodsSection, type NewGoodsItem, type Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
 import { MultiSelect } from '../ui/MultiSelect';
 
@@ -22,7 +22,12 @@ export function Prescribe({ item, isDrill }: { item: Exercise | Drill; isDrill: 
   const [who, setWho] = useState<string[]>([]);
   const [section, setSection] = useState<GoodsSection>(defaultSection(item, isDrill));
   const [day, setDay] = useState<'A' | 'B' | 'both' | 'any'>('A');
-  const [dose, setDose] = useState(isDrill ? (item as Drill).reps ?? '' : '');
+  const [dose, setDose] = useState(autoDose(defaultSection(item, isDrill), isDrill));
+  // keep the standard dose in step with the section until the coach types their own
+  const pickSection = (s: GoodsSection) => {
+    setSection(s);
+    setDose(d => (d === '' || d === autoDose(section, isDrill) ? autoDose(s, isDrill) : d));
+  };
   const [balls, setBalls] = useState(isDrill ? (item as Drill).ball_type ?? '' : '');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -61,7 +66,7 @@ export function Prescribe({ item, isDrill }: { item: Exercise | Drill; isDrill: 
       <MultiSelect label="Players" options={options} value={who} onChange={setWho} placeholder="Pick players" searchable />
       <div className="grid2">
         <label className="field">Section
-          <select className="input" value={section} onChange={e => setSection(e.target.value as GoodsSection)}>
+          <select className="input" value={section} onChange={e => pickSection(e.target.value as GoodsSection)}>
             {SECTIONS.map(s => <option key={s} value={s}>{GOODS_LABELS[s]}</option>)}
           </select>
         </label>

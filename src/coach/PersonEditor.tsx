@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { prettyDay } from '../lib/dates';
-import { emptyPerson, fullName, GOODS_LABELS, type Checkin, type Drill, type Goal, type GoalKind, type GoodsSection, type Person, type PersonDraft } from '../lib/types';
+import { autoDose, emptyPerson, fullName, GOODS_LABELS, type Checkin, type Drill, type Goal, type GoalKind, type GoodsSection, type Person, type PersonDraft } from '../lib/types';
 import { ErrorMsg, RpeBadge } from '../ui/common';
 import type { RosterData } from './CoachHome';
 import { GoodsCard } from '../ui/Goods';
@@ -265,6 +265,10 @@ function AddGoods({ person, onAdded }: { person: Person; onAdded: () => void }) 
     ])).catch(() => {});
   }, [person.is_pitcher]);
   const hit = lib.find(l => l.name.toLowerCase() === name.trim().toLowerCase());
+  // fill in the standard dose (drills 1-2 x 5-8, soft tissue 1-3 min) unless the coach typed their own
+  const auto = autoDose(section, !!hit?.drill);
+  const [typed, setTyped] = useState(false);
+  useEffect(() => { if (!typed) setDose(auto); }, [auto, typed]);
   const sections = (Object.keys(GOODS_LABELS) as GoodsSection[]).filter(k => person.is_pitcher || !/plyos|feels/.test(k));
   const daySection = section === 'soft_tissue' || section === 'correctives';
   const add = async () => {
@@ -276,7 +280,7 @@ function AddGoods({ person, onAdded }: { person: Person; onAdded: () => void }) 
         person_id: person.id, day: dy, section, exercise_id: hit.drill ? null : hit.id, drill_id: hit.drill ? hit.id : null,
         dose: dose.trim() || null, balls: null, note: note.trim() || null, sort_order: 999,
       })));
-      setMsg(`Added ${hit.name}.`); setName(''); setDose(''); setNote(''); onAdded();
+      setMsg(`Added ${hit.name}.`); setName(''); setTyped(false); setNote(''); onAdded();
     } catch (e) { setError((e as Error).message); }
     setBusy(false);
   };
@@ -301,7 +305,7 @@ function AddGoods({ person, onAdded }: { person: Person; onAdded: () => void }) 
         )}
       </div>
       <div className="grid2">
-        <label className="field">Sets / reps (optional)<input className="input" value={dose} onChange={e => setDose(e.target.value)} placeholder="2 x 10 ea" /></label>
+        <label className="field">Sets / reps (optional)<input className="input" value={dose} onChange={e => { setDose(e.target.value); setTyped(true); }} placeholder="2 x 10 ea" /></label>
         <label className="field">Note (optional)<input className="input" value={note} onChange={e => setNote(e.target.value)} /></label>
       </div>
       <ErrorMsg error={error} />

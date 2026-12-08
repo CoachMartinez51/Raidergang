@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
-import { GOODS_LABELS, type GoodsItem, type GoodsSection } from '../lib/types';
+import { autoDose, GOODS_LABELS, type GoodsItem, type GoodsSection } from '../lib/types';
 
 const DAY_SECTIONS: GoodsSection[] = ['soft_tissue', 'correctives'];
 const ANY_SECTIONS: GoodsSection[] = ['feels', 'half_plyos', 'full_plyos'];
@@ -12,6 +12,8 @@ function Item({ it, onRemove, handle, dragging }: {
   dragging?: boolean;
 }) {
   const [sure, setSure] = useState(false);
+  // no sets/reps given: use the standard dose (drills 1-2 x 5-8, soft tissue 1-3 min)
+  const dose = it.dose || autoDose(it.section, !!it.drill_id || it.section.endsWith('_plyos'));
   useEffect(() => { if (!sure) return; const t = setTimeout(() => setSure(false), 4000); return () => clearTimeout(t); }, [sure]);
   return (
     <div className={`row goods-item ${dragging ? 'dragging' : ''}`} data-goods-id={it.id} style={{ alignItems: 'flex-start', padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
@@ -19,8 +21,8 @@ function Item({ it, onRemove, handle, dragging }: {
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ fontSize: 14, fontWeight: 600 }}>{it.name}</div>
         <div className="small muted">
-          {[it.dose, it.balls].filter(Boolean).join(' · ')}
-          {it.note ? <span style={{ color: 'var(--gold)' }}>{(it.dose || it.balls) ? ' · ' : ''}{it.note}</span> : null}
+          {[dose, it.balls].filter(Boolean).join(' · ')}
+          {it.note ? <span style={{ color: 'var(--gold)' }}>{(dose || it.balls) ? ' · ' : ''}{it.note}</span> : null}
         </div>
       </div>
       {it.video_url
