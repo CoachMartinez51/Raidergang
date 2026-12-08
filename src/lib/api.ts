@@ -222,9 +222,15 @@ function liveApi(sb: SupabaseClient): Api {
     },
 
     async listBlocks() {
-      const rows = must(await sb.from('lift_blocks')
+      // the rehab link needs stage 23; until it's run, load without it
+      let res = await sb.from('lift_blocks')
+        .select('*, days:block_days(*, prep:lift_preps(*), exercises:block_exercises(*, exercise:exercises!block_exercises_exercise_id_fkey(name, video_url), rehab_exercise:exercises!block_exercises_rehab_exercise_id_fkey(name, video_url)))')
+        .order('name');
+      hasRehabLink = !res.error;
+      if (res.error) res = await sb.from('lift_blocks')
         .select('*, days:block_days(*, prep:lift_preps(*), exercises:block_exercises(*, exercise:exercises(name, video_url)))')
-        .order('name')) as LiftBlock[];
+        .order('name');
+      const rows = must(res) as LiftBlock[];
       for (const b of rows) {
         b.days.sort((a, c) => a.weekday - c.weekday);
         for (const d of b.days) d.exercises.sort((a, c) => a.sort_order - c.sort_order);
@@ -255,10 +261,10 @@ function liveApi(sb: SupabaseClient): Api {
       must(await sb.from('block_days').insert({ block_id: blockId, weekday, label, focus, sprints: [] }).select('id'));
     },
     async updateBlockExercise(id, patch) {
-      const rows = must(await sb.from('block_exercises').update(patch).eq('id', id).select('id')) as { id: string }[];
+      const rows = must(await sb.from('block_exercises').update(noEmptyRehabId(patch)).eq('id', id).select('id')) as { id: string }[];
       if (!rows.length) throw new Error('You do not have permission to edit this lift.');
     },
-    async addBlockExercise(row) { must(await sb.from('block_exercises').insert(row).select('id')); },
+    async addBlockExercise(row) { must(await sb.from('block_exercises').insert(noEmptyRehabId(row)).select('id')); },
     async removeBlockExercise(id) {
       const r = await sb.from('set_logs').select('id', { count: 'exact', head: true }).eq('block_exercise_id', id);
       if (r.error) throw new Error(r.error.message);
@@ -327,7 +333,7 @@ function liveApi(sb: SupabaseClient): Api {
         const { id: oldDay, block_id: _b, ...dayRest } = d;
         const nd = must(await sb.from('block_days').insert({ ...dayRest, block_id: nb.id }).select('id').single()) as { id: string };
         const ex = must(await sb.from('block_exercises').select('*').eq('block_day_id', oldDay as string)) as Record<string, unknown>[];
-        if (ex.length) must(await sb.from('block_exercises').insert(ex.map(({ id: _i, block_day_id: _d, created_at: _c, created_by: _cb, ...rest }) => ({ ...rest, block_day_id: nd.id }))).select('id'));
+        if (ex.length) must(await sb.from('block_exercises').insert(ex.map(({ id: _i, block_day_id: _d, created_at: _c, created_by: _cb, ...rest }) => noEmptyRehabId({ ...rest, block_day_id: nd.id }))).select('id'));
       }
       return nb.id;
     },
@@ -525,3 +531,13 @@ export const api: Api = new Proxy(realApi, {
     return typeof value === 'function' ? value.bind(target) : value;
   },
 });
+
+/** Set once listBlocks has loaded: true when stage 23 (rehab Library link) is in the database. */
+let hasRehabLink = false;
+/** Leave rehab_exercise_id out until stage 23 is run, so saving keeps working; drop the joined copies. */
+function noEmptyRehabId<T extends object>(row: T): T {
+  const r = { ...row } as Record<string, unknown>;
+  delete r.rehab_exercise; delete r.exercise;
+  if (!hasRehabLink || r.rehab_exercise_id === undefined) delete r.rehab_exercise_id;
+  return r as T;
+}

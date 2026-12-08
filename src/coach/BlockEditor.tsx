@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { exName, rxText, WEEKDAY_SHORT, type BlockDay, type BlockExercise, type LiftBlock, type WeekRx } from '../lib/lifts';
 import type { Exercise, Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
+import { RehabPicker, useRehabMatch } from './RehabPicker';
 import { PrepEditor } from '../ui/Prep';
 
 type Editing =
@@ -115,7 +116,8 @@ export function ExerciseEditor({ block, day, ex, week, library, onCancel, onSave
   const [later, setLater] = useState(true);
   const [rir, setRir] = useState(ex?.rir ?? '');
   const [cue, setCue] = useState(ex?.cue ?? '');
-  const [rehab, setRehab] = useState(ex?.rehab ?? '');
+  const [rehab, setRehab] = useState(ex ? (ex.rehab_exercise?.name ?? ex.rehab ?? '') : '');
+  const rehabMatch = useRehabMatch(rehab, library);
   const [logType, setLogType] = useState<BlockExercise['log_type']>(ex?.log_type ?? 'weight');
   const [busy, setBusy] = useState(false);
   const [removeArmed, setRemoveArmed] = useState(false);
@@ -134,7 +136,7 @@ export function ExerciseEditor({ block, day, ex, week, library, onCancel, onSave
       i === week - 1 || (later && i > week - 1) ? (rx && { ...rx }) : (base[i] ?? null));
     const fields = {
       slot: slot.trim().toUpperCase(), exercise_id: match?.id ?? null, custom_name: match ? null : name.trim(),
-      rir: rir.trim() || null, cue: cue.trim() || null, rehab: rehab.trim() || null, log_type: logType, weeks,
+      rir: rir.trim() || null, cue: cue.trim() || null, rehab: rehabMatch ? rehabMatch.name : rehab.trim() || null, rehab_exercise_id: rehabMatch?.id ?? null, log_type: logType, weeks,
     };
     try {
       if (ex) await api.updateBlockExercise(ex.id, fields);
@@ -175,7 +177,7 @@ export function ExerciseEditor({ block, day, ex, week, library, onCancel, onSave
         {week < block.weeks && <button className={`toggle ${later ? 'on' : ''}`} style={{ height: 32 }} onClick={() => setLater(true)}>Weeks {week}–{block.weeks}</button>}
       </div>
       <label className="field">Cue (optional)<input className="input" value={cue} onChange={e => setCue(e.target.value)} /></label>
-      <label className="field">Rehab option (optional)<input className="input" value={rehab} onChange={e => setRehab(e.target.value)} /></label>
+      <RehabPicker id={`rehab-lib-${ex?.id ?? 'new'}`} value={rehab} onChange={setRehab} library={library} />
       <label className="field">Athletes log
         <select className="input" value={logType} onChange={e => setLogType(e.target.value as BlockExercise['log_type'])}>
           <option value="weight">Weight per set</option>

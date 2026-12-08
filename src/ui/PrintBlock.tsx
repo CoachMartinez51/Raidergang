@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { dateFor, exName, prescription, setText, WEEKDAY_LONG, type LiftBlock, type SetLog } from '../lib/lifts';
+import { dateFor, exName, rehabName, prescription, setText, WEEKDAY_LONG, type LiftBlock, type SetLog } from '../lib/lifts';
 import { prettyDay } from '../lib/dates';
 
 /**
@@ -78,7 +78,7 @@ export function PrintBlock({ block, athlete, startDate, logs = [], onClose }: {
                         <td rowSpan={maxSets} className="ex">
                           <b>{exName(e)}</b>
                           {[e.rir, e.cue].filter(Boolean).map((t, k) => <div key={k} className="muted-print">{t}</div>)}
-                          {e.rehab && <div className="muted-print"><i>{e.rehab}</i></div>}
+                          {e.rehab && <div className="muted-print"><i>Rehab = {rehabName(e)}</i></div>}
                         </td>
                       </>
                     )}

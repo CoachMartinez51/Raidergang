@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { addDays, isoDay, prettyDay } from '../lib/dates';
 import {
-  ADDON_COLOR, ADDON_OPTIONS, ALT_OPTIONS, amountMode, type AddonOption, dateFor, groupBlocks, pairing, exName, exVideo, isoWeekday, prescription, rxText, scheduleFor, setHasValue, setText, WEEKDAY_SHORT,
+  ADDON_COLOR, ADDON_OPTIONS, rehabName, rehabVideo, ALT_OPTIONS, amountMode, type AddonOption, dateFor, groupBlocks, pairing, exName, exVideo, isoWeekday, prescription, rxText, scheduleFor, setHasValue, setText, WEEKDAY_SHORT,
   type AltOption, type Assignment, type BlockDay, type BlockExercise, type LiftBlock, type RehabSwitch, type Scheduled, type SetLog,
 } from '../lib/lifts';
 import type { Person } from '../lib/types';
@@ -194,11 +194,12 @@ function ExerciseRow({ me, e, week, date, loggable, open, onToggle, logs, histor
       </button>
       {open && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 14 }}>
-          {rehabOn && e.rehab && <div className="msg info"><b>Coach switched you to the rehab option:</b> {e.rehab.replace(/^Rehab\s*=\s*/i, '')}</div>}
-          {exVideo(e) && <a href={exVideo(e)!} target="_blank" rel="noreferrer" className="small" style={{ fontWeight: 600 }}>Watch video ↗</a>}
+          {rehabOn && e.rehab && <div className="msg info"><b>Coach switched you to the rehab option:</b> {rehabName(e)}
+            {rehabVideo(e) && <> · <a href={rehabVideo(e)!} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>Watch video ↗</a></>}</div>}
+          {exVideo(e) && <a href={exVideo(e)!} target="_blank" rel="noreferrer" className="small" style={{ fontWeight: 600 }}>{rehabOn && e.rehab ? `Original exercise video ↗` : 'Watch video ↗'}</a>}
           {e.cue && <div className="small muted">{e.cue}</div>}
           {rx.note && <div className="small" style={{ color: 'var(--gold)' }}>{rx.note}</div>}
-          {!rehabOn && e.rehab && <div className="small muted">Option: {e.rehab}</div>}
+          {!rehabOn && e.rehab && <div className="small muted">Rehab option: {rehabName(e)}{rehabVideo(e) && <> · <a href={rehabVideo(e)!} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>video ↗</a></>}</div>}
           {lastText && <div className="small">Last time ({prettyDay(lastDate!, { month: 'short', day: 'numeric' })}): <b>{lastText}</b></div>}
           {!perSet ? (
             <button className={`btn ${bySet.get(1)?.done ? 'ghost' : ''}`} disabled={!loggable}

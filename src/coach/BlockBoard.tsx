@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { exName, WEEKDAY_LONG, type BlockDay, type BlockExercise, type LiftBlock, type WeekRx } from '../lib/lifts';
 import type { Exercise, Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
+import { RehabPicker, useRehabMatch } from './RehabPicker';
 import { PrepEditor } from '../ui/Prep';
 
 /** "3 × 6 ea", "1 × Until Comfort", or "—" when the exercise is off that week. */
@@ -143,7 +144,8 @@ function AllWeeksEditor({ block, day, ex, library, onCancel, onSaved }: {
   const [dayId, setDayId] = useState(day.id);
   const [rir, setRir] = useState(ex?.rir ?? '');
   const [cue, setCue] = useState(ex?.cue ?? '');
-  const [rehab, setRehab] = useState(ex?.rehab ?? '');
+  const [rehab, setRehab] = useState(ex ? (ex.rehab_exercise?.name ?? ex.rehab ?? '') : '');
+  const rehabMatch = useRehabMatch(rehab, library);
   const [logType, setLogType] = useState<BlockExercise['log_type']>(ex?.log_type ?? 'weight');
   const [busy, setBusy] = useState(false);
   const [removeArmed, setRemoveArmed] = useState(false);
@@ -169,7 +171,7 @@ function AllWeeksEditor({ block, day, ex, library, onCancel, onSaved }: {
     if (moving && target.exercises.some(e => e.slot === s)) s = nextSlot(target);
     const fields = {
       slot: s, exercise_id: match?.id ?? null, custom_name: match ? null : name.trim(),
-      rir: rir.trim() || null, cue: cue.trim() || null, rehab: rehab.trim() || null, log_type: logType, weeks,
+      rir: rir.trim() || null, cue: cue.trim() || null, rehab: rehabMatch ? rehabMatch.name : rehab.trim() || null, rehab_exercise_id: rehabMatch?.id ?? null, log_type: logType, weeks,
     };
     const order = (target.exercises.reduce((m, e) => Math.max(m, e.sort_order), -1)) + 1;
     try {
@@ -235,7 +237,7 @@ function AllWeeksEditor({ block, day, ex, library, onCancel, onSaved }: {
           </select>
         </label>
       </div>
-      <label className="field">Rehab option (optional)<input className="input" value={rehab} onChange={e => setRehab(e.target.value)} /></label>
+      <RehabPicker id={`rehab-lib-${ex?.id ?? 'new'}`} value={rehab} onChange={setRehab} library={library} />
       <ErrorMsg error={error} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button className="btn" disabled={!valid || busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>

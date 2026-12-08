@@ -14,6 +14,9 @@ export interface BlockExercise {
   rir: string | null;
   cue: string | null;
   rehab: string | null;
+  /** Library exercise for the rehab option (gives it a name + video) */
+  rehab_exercise_id?: string | null;
+  rehab_exercise?: { name: string; video_url: string | null } | null;
   log_type: 'weight' | 'done' | 'result';
   result_label: string | null;
   weeks: (WeekRx | null)[];
@@ -52,8 +55,8 @@ export interface LiftBlock {
 }
 
 export type BlockDayPatch = Partial<Pick<BlockDay, 'weekday' | 'label' | 'focus' | 'warmup' | 'sprints' | 'notes'>>;
-export type BlockExercisePatch = Partial<Pick<BlockExercise, 'block_day_id' | 'slot' | 'sort_order' | 'exercise_id' | 'custom_name' | 'rir' | 'cue' | 'rehab' | 'log_type' | 'result_label' | 'weeks'>>;
-export type NewBlockExercise = Pick<BlockExercise, 'block_day_id' | 'slot' | 'sort_order' | 'exercise_id' | 'custom_name' | 'rir' | 'cue' | 'rehab' | 'log_type' | 'weeks'>;
+export type BlockExercisePatch = Partial<Pick<BlockExercise, 'block_day_id' | 'slot' | 'sort_order' | 'exercise_id' | 'custom_name' | 'rir' | 'cue' | 'rehab' | 'rehab_exercise_id' | 'log_type' | 'result_label' | 'weeks'>>;
+export type NewBlockExercise = Pick<BlockExercise, 'block_day_id' | 'slot' | 'sort_order' | 'exercise_id' | 'custom_name' | 'rir' | 'cue' | 'rehab' | 'log_type' | 'weeks'> & { rehab_exercise_id?: string | null };
 
 export interface Assignment { id: string; block_id: string; person_id: string; start_date: string; active: boolean }
 
@@ -121,6 +124,10 @@ export interface RehabSwitch { id: string; person_id: string; block_exercise_id:
 
 export const WEEKDAY_SHORT = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const WEEKDAY_LONG = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** The rehab option's name without a typed "Rehab = " in front. */
+export const rehabName = (e: BlockExercise) => e.rehab_exercise?.name ?? (e.rehab ? e.rehab.replace(/^\s*rehab\s*=\s*/i, '') : '');
+export const rehabVideo = (e: BlockExercise) => e.rehab_exercise?.video_url ?? null;
 
 export const exName = (e: BlockExercise) => e.exercise?.name ?? e.custom_name ?? 'Exercise';
 // The Library's link wins, so fixing a video in the Library updates every lift that uses it.

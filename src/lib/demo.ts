@@ -308,13 +308,15 @@ export function demoApi(): Api & { signInAs(email: string): void; demoAccounts()
       for (const b of all) for (const d of b.days) for (const e of d.exercises) if (e.id === id) {
         Object.assign(e, patch);
         if ('exercise_id' in patch) { const x = lib.find(l => l.id === patch.exercise_id); e.exercise = x ? { name: x.name, video_url: x.video_url } : null; }
+        if ('rehab_exercise_id' in patch) { const x = lib.find(l => l.id === patch.rehab_exercise_id); e.rehab_exercise = x ? { name: x.name, video_url: x.video_url } : null; }
       }
     },
     async addBlockExercise(row) {
       const lib = (await withLibrary()).exercises!;
       const x = lib.find(l => l.id === row.exercise_id);
       for (const b of await demoBlocks()) for (const d of b.days) if (d.id === row.block_day_id)
-        d.exercises.push({ ...row, id: uid(), video_url: null, result_label: null, exercise: x ? { name: x.name, video_url: x.video_url } : null });
+        d.exercises.push({ ...row, id: uid(), video_url: null, result_label: null, exercise: x ? { name: x.name, video_url: x.video_url } : null,
+          rehab_exercise: (() => { const r = lib.find(l => l.id === row.rehab_exercise_id); return r ? { name: r.name, video_url: r.video_url } : null; })() });
     },
     async removeBlockExercise(id) {
       const d0 = await withLifts();

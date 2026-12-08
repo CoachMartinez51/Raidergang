@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { addDays, isoDay, prettyDay } from '../lib/dates';
 import {
-  exName, isoWeekday, rxText, scheduleFor, setHasValue, setText, WEEKDAY_LONG,
+  exName, isoWeekday, rehabName, rehabVideo, rxText, scheduleFor, setHasValue, setText, WEEKDAY_LONG,
   type Assignment, type LiftBlock, type SetLog,
 } from '../lib/lifts';
 import { fullName, type Person } from '../lib/types';
@@ -477,7 +477,7 @@ export function RehabPanel({ me, person }: { me: Person; person: Person }) {
       <span className="small muted">Switch an exercise to its rehab option for this athlete only.</span>
       {withRehab.map(({ d, e }) => (
         <div key={e.id} className="row small" style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-          <span><b>{WEEKDAY_LONG[d.weekday].slice(0, 3)} {e.slot}</b> {exName(e)}<div className="muted">{e.rehab}</div></span>
+          <span><b>{WEEKDAY_LONG[d.weekday].slice(0, 3)} {e.slot}</b> {exName(e)}<div className="muted">Rehab = {rehabName(e)}{rehabVideo(e) && <> · <a href={rehabVideo(e)!} target="_blank" rel="noreferrer">video ↗</a></>}</div></span>
           <button className={`toggle ${on.includes(e.id) ? 'on' : ''}`} disabled={!me.coach_can_edit || busy === e.id} onClick={() => toggle(e.id)}>
             {on.includes(e.id) ? 'Rehab on' : 'Off'}
           </button>
