@@ -92,7 +92,6 @@ export function summarize(people: Person[], checkins: Checkin[], today = isoDay(
 // PDF
 // ---------------------------------------------------------------------------------------------
 const GREEN: [number, number, number] = [4, 106, 56];
-const GOLD_FILL: [number, number, number] = [250, 236, 196];
 const INK: [number, number, number] = [25, 28, 24];
 const MUTED: [number, number, number] = [110, 112, 104];
 const LINE: [number, number, number] = [220, 222, 216];
@@ -197,7 +196,7 @@ export async function buildWeightReport(people: Person[], checkins: Checkin[]): 
   }
 
   // ---- graphs: 2 across, 4 down ----
-  const CW = (PW - 2 * M - 16) / 2, CH = 150, GAP = 14;
+  const CW = (PW - 2 * M - 16) / 2, CH = 158, GAP = 12;
   const graphs = (title: string, list: AthleteWeight[]) => {
     if (!list.length) return;
     newPage(); y = M;
@@ -218,51 +217,75 @@ export async function buildWeightReport(people: Person[], checkins: Checkin[]): 
   return { blob: doc.output('blob'), name, count: rows.length };
 }
 
-/** One athlete's card: name + numbers, then the weight line with the goal window shaded. */
-function chart(doc: JsPDF, r: AthleteWeight, x: number, y: number, w: number, h: number, today: string) {
-  doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.roundedRect(x, y, w, h, 6, 6, 'S');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...INK);
+/** App colors (same as the athlete's Progress graph) */
+const APP = {
+  card: [26, 29, 24] as [number, number, number], line: [42, 46, 39] as [number, number, number],
+  text: [242, 240, 232] as [number, number, number], muted: [168, 166, 153] as [number, number, number],
+  gold: [230, 181, 62] as [number, number, number], greenText: [92, 194, 141] as [number, number, number],
+  band: [20, 51, 33] as [number, number, number],     // Wright State green at 28% over the card, like the app
+};
+const mon = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const monY = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+/** One athlete's card, drawn like the weight graph in the app: dark card, gold line, goal range shaded green. */
+function chart(doc: JsPDF, r: AthleteWeight, x: number, y: number, w: number, h: number, _today: string) {
+  doc.setFillColor(...APP.card); doc.roundedRect(x, y, w, h, 8, 8, 'F');
+  // name + status
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...APP.text);
   doc.text(`${r.p.first_name} ${r.p.last_name}`, x + 10, y + 16);
-  doc.setFillColor(...STATUS_RGB[r.status]);
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
   const st = STATUS_TEXT[r.status].toUpperCase();
   const sw = doc.getTextWidth(st) + 10;
-  doc.roundedRect(x + w - 10 - sw, y + 7, sw, 13, 6, 6, 'F');
-  doc.setTextColor(255, 255, 255); doc.text(st, x + w - 10 - sw / 2, y + 16.3, { align: 'center' });
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
-  const goal = r.window ? `goal ${r.window[0]}-${r.window[1]}` : 'no goal set';
-  doc.text(`${r1(r.start.w)} to ${r1(r.now.w)} (${sgn(r.change)} lb) · ${goal}${r.rate != null ? ` · ${sgn(r.rate)} lb/wk` : ''}`, x + 10, y + 29);
+  doc.setFillColor(...STATUS_RGB[r.status]); doc.roundedRect(x + w - 10 - sw, y + 7, sw, 12, 6, 6, 'F');
+  doc.setTextColor(255, 255, 255); doc.text(st, x + w - 10 - sw / 2, y + 15.4, { align: 'center' });
+  // big number like the app: "205.0 lb   +6.2 lb since Aug 24, 2026   Goal 204-207"
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(...APP.text);
+  const big = `${r1(r.now.w)}`;
+  doc.text(big, x + 10, y + 35);
+  let cx = x + 10 + doc.getTextWidth(big) + 2;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...APP.muted);
+  doc.text('lb', cx, y + 35); cx += doc.getTextWidth('lb') + 8;
+  const since = `${sgn(r.change)} lb since ${monY(r.start.d)}`;
+  doc.text(since, cx, y + 35); cx += doc.getTextWidth(since) + 8;
+  const g = parseGoal(r.p.goal_weight);
+  if (g) {
+    const inGoal = r.now.w >= g[0] && r.now.w <= g[1];
+    const gt = inGoal ? 'In goal range' : `Goal ${g[0]}${g[1] !== g[0] ? `-${g[1]}` : ''}`;
+    doc.setFontSize(7.5); const pw = doc.getTextWidth(gt) + 10;
+    if (cx + pw < x + w - 8) {
+      if (inGoal) { doc.setFillColor(14, 36, 25); doc.roundedRect(cx, y + 27, pw, 11, 5.5, 5.5, 'F'); doc.setTextColor(...APP.greenText); }
+      else { doc.setDrawColor(...APP.line); doc.setLineWidth(0.8); doc.roundedRect(cx, y + 27, pw, 11, 5.5, 5.5, 'S'); doc.setTextColor(...APP.muted); }
+      doc.text(gt, cx + 5, y + 34.6);
+    }
+  }
 
-  // plot area
-  const L = x + 30, R = x + w - 10, T = y + 38, B = y + h - 18;
-  const ws = r.pts.map(p => p.w);
-  let lo = Math.min(...ws), hi = Math.max(...ws);
-  if (r.window) { lo = Math.min(lo, r.window[0]); hi = Math.max(hi, r.window[1]); }
-  lo = Math.floor(lo - 1); hi = Math.ceil(hi + 1);
+  // plot, same scale rules as the app
+  const L = x + 30, R = x + w - 10, T = y + 46, B = y + h - 18;
+  const ws = r.pts.map(p => p.w).concat(g ? [g[0], g[1]] : []);
+  let lo = Math.floor(Math.min(...ws) - 1), hi = Math.ceil(Math.max(...ws) + 1);
   if (hi - lo < 6) { const mid = (hi + lo) / 2; lo = Math.floor(mid - 3); hi = Math.ceil(mid + 3); }
   const t0 = Date.parse(r.pts[0].d), t1 = Math.max(Date.parse(r.pts[r.pts.length - 1].d), t0 + 864e5);
   const X = (d: string) => L + ((Date.parse(d) - t0) / (t1 - t0)) * (R - L);
   const Y = (v: number) => B - ((v - lo) / (hi - lo)) * (B - T);
-
-  if (r.window) {
-    doc.setFillColor(...GOLD_FILL);
-    doc.rect(L, Y(r.window[1]), R - L, Y(r.window[0]) - Y(r.window[1]), 'F');
+  if (g) {
+    const top = Y(g[1] + (g[0] === g[1] ? 0.5 : 0)), bot = Y(g[0] - (g[0] === g[1] ? 0.5 : 0));
+    doc.setFillColor(...APP.band); doc.rect(L, top, R - L, Math.max(2, bot - top), 'F');
   }
-  // y grid: 3 lines
-  doc.setFontSize(7); doc.setTextColor(...MUTED); doc.setDrawColor(...LINE); doc.setLineWidth(0.4);
-  [lo, (lo + hi) / 2, hi].forEach(v => {
+  const step = hi - lo <= 8 ? 2 : hi - lo <= 16 ? 4 : hi - lo <= 24 ? 5 : 10;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setLineWidth(0.5); doc.setDrawColor(...APP.line); doc.setTextColor(...APP.muted);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
     doc.line(L, Y(v), R, Y(v));
-    doc.text(`${Math.round(v)}`, L - 4, Y(v) + 2.5, { align: 'right' });
-  });
-  // x labels
-  doc.text(md(r.pts[0].d), L, B + 10);
-  doc.text(md(r.pts[r.pts.length - 1].d), R, B + 10, { align: 'right' });
-  // line + dots
-  doc.setDrawColor(...GREEN); doc.setLineWidth(1.4);
+    doc.text(`${v}`, L - 5, Y(v) + 2.5, { align: 'right' });
+  }
+  doc.text(mon(r.pts[0].d), L, B + 11);
+  doc.text(mon(r.pts[r.pts.length - 1].d), R, B + 11, { align: 'right' });
+  if (g) { doc.setTextColor(...APP.greenText); doc.text('Goal', R - 3, Y(g[1]) - 3, { align: 'right' }); }
+  // gold line + dots, bigger dot on the latest
+  doc.setDrawColor(...APP.gold); doc.setLineWidth(1.5); doc.setLineJoin('round'); doc.setLineCap('round');
   for (let i = 1; i < r.pts.length; i++) doc.line(X(r.pts[i - 1].d), Y(r.pts[i - 1].w), X(r.pts[i].d), Y(r.pts[i].w));
-  doc.setFillColor(...GREEN);
-  if (r.pts.length <= 45) r.pts.forEach(p => doc.circle(X(p.d), Y(p.w), 1.4, 'F'));
+  doc.setFillColor(...APP.gold);
+  if (r.pts.length <= 150) r.pts.forEach(p => doc.circle(X(p.d), Y(p.w), 1.1, 'F'));
   const last = r.pts[r.pts.length - 1];
-  doc.setFillColor(...INK); doc.circle(X(last.d), Y(last.w), 2.4, 'F');
-  void today;
+  doc.setFillColor(...APP.card); doc.circle(X(last.d), Y(last.w), 3.6, 'F');
+  doc.setFillColor(...APP.gold); doc.circle(X(last.d), Y(last.w), 2.6, 'F');
 }
