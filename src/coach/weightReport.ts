@@ -36,7 +36,6 @@ export interface AthleteWeight {
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const sgn = (n: number) => (n > 0 ? `+${r1(n)}` : `${r1(n)}`);
-const md = (d: string) => { const [, m, day] = d.split('-').map(Number); return `${m}/${day}`; };
 
 /** Least-squares slope, lb per week, from the last 28 days (needs 3+ weigh-ins over 7+ days). */
 function weeklyRate(pts: { d: string; w: number }[], today: string): number | null {
@@ -92,14 +91,12 @@ export function summarize(people: Person[], checkins: Checkin[], today = isoDay(
 // PDF
 // ---------------------------------------------------------------------------------------------
 const GREEN: [number, number, number] = [4, 106, 56];
-const INK: [number, number, number] = [25, 28, 24];
 const MUTED: [number, number, number] = [110, 112, 104];
-const LINE: [number, number, number] = [220, 222, 216];
 
 export async function buildWeightReport(people: Person[], checkins: Checkin[]): Promise<{ blob: Blob; name: string; count: number }> {
   const { jsPDF } = await import('jspdf');
   const today = isoDay();
-  const { rows, none } = summarize(people, checkins, today);
+  const { rows } = summarize(people, checkins, today);
   const pitchers = rows.filter(r => r.role !== 'Position');
   const position = rows.filter(r => r.role === 'Position');
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
@@ -114,94 +111,19 @@ export async function buildWeightReport(people: Person[], checkins: Checkin[]): 
   };
   const newPage = () => { footer(); doc.addPage(); page++; };
 
-  // ---- cover / summary ----
-  doc.setFillColor(...GREEN); doc.rect(0, 0, PW, 78, 'F');
-  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(22);
-  doc.text('WRIGHT STATE BASEBALL', M, 38);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(13);
-  doc.text(`Weight Report · ${prettyToday}`, M, 60);
-
-  let y = 104;
-  doc.setTextColor(...INK); doc.setFontSize(9.5);
-  const intro = [
-    `Start = each athlete's first weigh-in; Now = his latest. Goal window = goal +/- ${WINDOW} lb (or the range set on his card).`,
-    `To goal = lb to the edge of his window (+ = gain, - = lose). Pace = lb per week over the last 4 weeks; standard is about ${PACE} lb/week toward goal.`,
-  ];
-  intro.forEach(t => { doc.text(t, M, y); y += 13; });
-  y += 4;
-  // legend
-  let lx = M;
-  (['in', 'on', 'slow', 'away', 'stale'] as Status[]).forEach(s => {
-    doc.setFillColor(...STATUS_RGB[s]); doc.circle(lx + 4, y - 3, 3.5, 'F');
-    doc.setTextColor(...INK); doc.text(STATUS_TEXT[s], lx + 11, y);
-    lx += doc.getTextWidth(STATUS_TEXT[s]) + 26;
-  });
-  y += 20;
-
-  const counts = (list: AthleteWeight[]) => `${list.length} athletes · ${list.filter(r => r.status === 'in').length} in window · ${list.filter(r => r.status === 'on').length} on pace · ${list.filter(r => r.status === 'slow' || r.status === 'away').length} need attention`;
-
-  const cols = [
-    { h: 'Athlete', w: 118, a: 'left' as const },
-    { h: 'Start', w: 50 }, { h: 'Now', w: 50 }, { h: 'Change', w: 46 }, { h: 'Goal', w: 52 },
-    { h: 'To goal', w: 46 }, { h: 'Pace/wk', w: 46 }, { h: 'Status', w: 124, a: 'left' as const },
-  ];
-  const table = (title: string, list: AthleteWeight[]) => {
-    if (y > PH - 120) { newPage(); y = M + 10; }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...GREEN);
-    doc.text(title, M, y); y += 14;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
-    doc.text(counts(list), M, y); y += 10;
-    const head = () => {
-      doc.setFillColor(240, 242, 236); doc.rect(M, y, PW - 2 * M, 18, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...INK);
-      let x = M + 6;
-      cols.forEach(c => { doc.text(c.h, c.a === 'left' ? x : x + c.w - 8, y + 12, { align: c.a === 'left' ? 'left' : 'right' }); x += c.w; });
-      y += 18;
-    };
-    head();
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
-    list.forEach((r, i) => {
-      if (y > PH - 60) { newPage(); y = M + 10; head(); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); }
-      if (i % 2) { doc.setFillColor(250, 250, 247); doc.rect(M, y, PW - 2 * M, 17, 'F'); }
-      const goal = r.window ? (parseGoal(r.p.goal_weight)![0] === parseGoal(r.p.goal_weight)![1] ? `${parseGoal(r.p.goal_weight)![0]}` : `${r.window[0]}-${r.window[1]}`) : '-';
-      const cells = [
-        `${r.p.first_name} ${r.p.last_name}${r.role === 'Two-way' ? ' (2-way)' : ''}`,
-        `${r1(r.start.w)}`, `${r1(r.now.w)}`, sgn(r.change), goal,
-        r.toGoal == null ? '-' : r.toGoal === 0 ? 'In' : sgn(r.toGoal),
-        r.rate == null ? '-' : sgn(r.rate),
-        STATUS_TEXT[r.status] + (r.status === 'stale' ? ` (${md(r.now.d)})` : ''),
-      ];
-      let x = M + 6;
-      cols.forEach((c, k) => {
-        doc.setTextColor(...INK);
-        if (k === 7) { doc.setFillColor(...STATUS_RGB[r.status]); doc.circle(x + 3, y + 8.5, 3, 'F'); doc.text(cells[k], x + 10, y + 12); }
-        else doc.text(cells[k], c.a === 'left' ? x : x + c.w - 8, y + 12, { align: c.a === 'left' ? 'left' : 'right' });
-        x += c.w;
-      });
-      // small grey start/now dates under the numbers are noise; dates live on the graphs
-      y += 17;
-    });
-    doc.setDrawColor(...LINE); doc.line(M, y, PW - M, y);
-    y += 24;
-  };
-  table('Pitchers', pitchers);
-  table('Position Players', position);
-  if (none.length) {
-    if (y > PH - 80) { newPage(); y = M + 10; }
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...INK);
-    doc.text('No weigh-ins yet', M, y); y += 13;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
-    const lines = doc.splitTextToSize(none.map(p => `${p.first_name} ${p.last_name}`).join(', '), PW - 2 * M) as string[];
-    lines.forEach(l => { doc.text(l, M, y); y += 12; });
-  }
-
   // ---- graphs: 2 across, 4 down ----
   const CW = (PW - 2 * M - 16) / 2, CH = 158, GAP = 12;
+  let y = M;
+  let first = true;
   const graphs = (title: string, list: AthleteWeight[]) => {
     if (!list.length) return;
-    newPage(); y = M;
+    if (!first) newPage();
+    first = false; y = M;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(...GREEN);
-    doc.text(`${title} · Weight graphs`, M, y + 6); y += 22;
+    doc.text(`${title} · Weight graphs`, M, y + 6);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...MUTED);
+    doc.text(`Wright State Baseball · ${prettyToday}`, PW - M, y + 6, { align: 'right' });
+    y += 22;
     list.forEach((r, i) => {
       const col = i % 2;
       if (col === 0 && i > 0) y += CH + GAP;
