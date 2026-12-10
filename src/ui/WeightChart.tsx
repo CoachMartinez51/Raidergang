@@ -6,13 +6,8 @@ import type { Checkin } from '../lib/types';
 type Range = 30 | 90 | 365 | 'all';
 const DAYS: Record<string, number> = { 30: 29, 90: 89, 365: 364, all: 3650 };
 
-/** "204-207" or "205" → [low, high] */
-export function parseGoal(goal: string | null | undefined): [number, number] | null {
-  if (!goal) return null;
-  const nums = goal.match(/\d+(\.\d+)?/g)?.map(Number) ?? [];
-  if (!nums.length) return null;
-  return [Math.min(...nums), Math.max(...nums)];
-}
+import { parseGoal } from '../lib/goal';
+export { parseGoal };
 
 const W = 360, H = 220, PAD = { l: 34, r: 8, t: 14, b: 24 };
 

@@ -209,7 +209,14 @@ function liveApi(sb: SupabaseClient): Api {
       return must(await sb.from('current_checkins').select('*').eq('checkin_date', day)) as Checkin[];
     },
     async checkinsBetween(from, to) {
-      return must(await sb.from('current_checkins').select('*').gte('checkin_date', from).lte('checkin_date', to)) as Checkin[];
+      // the server hands back at most 1000 rows at a time, so page through
+      const out: Checkin[] = [];
+      for (let off = 0; ; off += 1000) {
+        const page = must(await sb.from('current_checkins').select('*').gte('checkin_date', from).lte('checkin_date', to)
+          .order('checkin_date').order('person_id').range(off, off + 999)) as Checkin[];
+        out.push(...page);
+        if (page.length < 1000) return out;
+      }
     },
     async checkinHistory(personId, days) {
       const since = addDays(isoDay(), -days);

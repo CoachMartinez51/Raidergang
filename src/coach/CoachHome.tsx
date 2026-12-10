@@ -122,6 +122,7 @@ function CheckinBoard({ data, onOpen }: { data: RosterData; onOpen: (p: Person) 
           <span style={{ fontWeight: 600, minWidth: 130, textAlign: 'center' }}>{isToday ? 'Today' : prettyDay(day)}</span>
           <button className="btn ghost small" disabled={isToday} onClick={() => setDay(addDays(day, 1))}>›</button>
         </div>
+        <WeightReportButton people={data.people} />
         <span className="small muted">{done.length} of {shown.length} checked in{flagged.length ? ` · ${flagged.length} at RPE ${RPE_FLAG_AT} or below` : ''}{push ? ` · 🔔 ${push.with_reminders} of ${push.athletes} have the 11 AM reminder on` : ''}</span>
       </div>
       {chips}
@@ -212,4 +213,43 @@ function AthletePreview({ person, onExit }: { person: Person; onExit: () => void
   }, []);
   if (!ready) return null;
   return <AthleteHome me={person} preview={{ onExit }} />;
+}
+
+/** Builds the team weight report PDF on this device, then Share (Mail, Messages, Files…) or download it. */
+function WeightReportButton({ people }: { people: Person[] }) {
+  const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<{ blob: Blob; name: string; count: number; url: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => () => { if (file) URL.revokeObjectURL(file.url); }, [file]);
+  const make = async () => {
+    setBusy(true); setError(null);
+    try {
+      const [{ buildWeightReport }, cis] = await Promise.all([import('./weightReport'), api.checkinsBetween('2020-01-01', isoDay())]);
+      const out = await buildWeightReport(people, cis);
+      setFile({ ...out, url: URL.createObjectURL(out.blob) });
+    } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  };
+  const share = async () => {
+    if (!file) return;
+    const f = new File([file.blob], file.name, { type: 'application/pdf' });
+    try {
+      if (navigator.canShare?.({ files: [f] })) { await navigator.share({ files: [f], title: file.name }); return; }
+    } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = file.url; a.download = file.name; a.click();
+  };
+  if (!file) return (
+    <>
+      <button className="btn ghost small" disabled={busy} onClick={make}>{busy ? 'Building report…' : '📄 Weight report (PDF)'}</button>
+      {error && <span className="small" style={{ color: 'var(--red)' }}>{error}</span>}
+    </>
+  );
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      <button className="btn small" onClick={share}>Share / save PDF</button>
+      <a className="btn ghost small" href={file.url} target="_blank" rel="noreferrer">Open</a>
+      <span className="small muted">{file.count} athletes</span>
+      <button className="btn ghost small" onClick={() => setFile(null)} aria-label="Close report">✕</button>
+    </span>
+  );
 }
