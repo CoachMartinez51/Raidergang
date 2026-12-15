@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { NewThrowLog, ThrowAssignment, ThrowDay, ThrowDayDraft, ThrowLog, ThrowProgram } from './throwing';
-import type { Announcement, SwapRequest, Category, Checkin, GoodsItem, GoodsSection, Drill, DrillDraft, Exercise, ExerciseDraft, Goal, GoalKind, Group, LibrarySync, Membership, NewGoodsItem, Person, PersonDraft, Video, VideoPatch } from './types';
+import type { Announcement, SwapRequest, WorkDay, WorkRank, Category, Checkin, GoodsItem, GoodsSection, Drill, DrillDraft, Exercise, ExerciseDraft, Goal, GoalKind, Group, LibrarySync, Membership, NewGoodsItem, Person, PersonDraft, Video, VideoPatch } from './types';
 import { demoApi } from './demo';
 import { addDays, isoDay } from './dates';
 import type { SprintResult, SprintSession, SprintType, SpotlightRow } from './sprints';
@@ -110,6 +110,10 @@ export interface Api {
   /** Announcements showing on `day` (athletes), or everything from the last 2 weeks on (coaches: day = null). */
   announcements(day: string | null): Promise<Announcement[]>;
   postAnnouncement(body: string, startsOn: string, endsOn: string): Promise<void>;
+  /** Work Leaderboard: everyone's total points (null = not set up yet). */
+  workLeaderboard(): Promise<WorkRank[] | null>;
+  /** One athlete's work points per day (his own, or anyone for a coach). null = not set up yet. */
+  myWork(from: string, to: string, personId?: string): Promise<WorkDay[] | null>;
   /** Save a new order for Goods items (first id = top). */
   reorderGoods(ids: string[]): Promise<void>;
   removeAnnouncement(id: string): Promise<void>;
@@ -460,6 +464,14 @@ function liveApi(sb: SupabaseClient): Api {
     async removeAnnouncement(id) {
       const rows = must(await sb.from('announcements').update({ active: false }).eq('id', id).select('id')) as { id: string }[];
       if (!rows.length) throw new Error('Not removed: you have view-only access.');
+    },
+    async workLeaderboard() {
+      const r = await sb.rpc('work_leaderboard');
+      return r.error ? null : r.data as WorkRank[];
+    },
+    async myWork(from, to, personId) {
+      const r = await sb.rpc('my_work', { p_from: from, p_to: to, ...(personId ? { p_person: personId } : {}) });
+      return r.error ? null : r.data as WorkDay[];
     },
     async reorderGoods(ids) {
       const res = await Promise.all(ids.map((id, i) => sb.from('goods_items').update({ sort_order: (i + 1) * 10 }).eq('id', id).select('id')));

@@ -56,6 +56,10 @@ export interface SwapRequest {
   coach_reply: string | null;
 }
 
+/** Work Leaderboard row and one athlete's day of work points. */
+export interface WorkRank { place: number; person_id: string; name: string; points: number }
+export interface WorkDay { day: string; checkin: boolean; lift_day: boolean; prescribed: number; logged: number; pts: number; perfect_week: boolean }
+
 export interface Goal {
   id: string;
   person_id: string;

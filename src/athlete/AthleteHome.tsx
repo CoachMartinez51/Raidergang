@@ -15,6 +15,8 @@ import { MedalTeaser, Medalists, SprintCard, TrophyCase } from '../ui/Sprints';
 import { ReminderCard } from '../ui/Reminders';
 import { AnnouncementBanner } from '../ui/Announcements';
 import { WeekSummary } from '../ui/WeekSummary';
+import { Section, TodaysWork, useMyPlace, WorkLeaderboard } from '../ui/Work';
+import { parseGoal } from '../lib/goal';
 import { ProgressTab } from './Progress';
 
 type Tab = 'today' | 'throw' | 'lift' | 'me';
@@ -25,9 +27,11 @@ export function AthleteHome({ me, preview }: { me: Person; preview?: { onExit: (
   const today = isoDay();
   const [tab, setTab] = useState<Tab>('today');
   const [version, setVersion] = useState(0);
+  const [meAnchor, setMeAnchor] = useState<string | null>(null);
   const go = (t: Target) => {
     const [tb, anchor] = t.split('#') as [Tab, string | undefined];
     setTab(tb);
+    setMeAnchor(tb === 'me' ? anchor ?? null : null);
     if (anchor) setTimeout(() => document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
     else window.scrollTo(0, 0);
   };
@@ -53,6 +57,7 @@ export function AthleteHome({ me, preview }: { me: Person; preview?: { onExit: (
             <AnnouncementBanner day={today} />
             <CheckinCard me={me} day={today} onSaved={() => setVersion(v => v + 1)} />
             <ReminderCard me={me} />
+            <TodaysWork key={`work${version}`} me={me} day={today} />
             <Agenda key={version} me={me} go={go} />
             {[0, 1].includes(new Date(today + 'T12:00:00').getDay()) && <WeekSummary key={`w${version}`} me={me} recap />}
             {me.is_pitcher && <Objectives me={me} />}
@@ -72,16 +77,7 @@ export function AthleteHome({ me, preview }: { me: Person; preview?: { onExit: (
             <div id="sprints" className="anchor"><SprintCard me={me} /></div>
           </>
         )}
-        {tab === 'me' && (
-          <>
-            <TrophyCase me={me} />
-            <WeekSummary me={me} />
-            <WeekStrip key={version} me={me} />
-            <ProgressTab me={me} />
-            <div id="medalists" className="anchor"><Medalists me={me} /></div>
-            <div id="videos" className="anchor"><MyVideos personId={me.id} showEmpty /></div>
-          </>
-        )}
+        {tab === 'me' && <MeTab me={me} version={version} openAwards={meAnchor === 'medalists'} />}
       </div>
     </div>
   );
@@ -284,6 +280,46 @@ function Objectives({ me }: { me: Person }) {
 }
 
 /** The past 7 days at a glance: RPE colour and bodyweight per day. */
+/**
+ * Me tab: tap-to-open sections in this order: Bodyweight, Previous RPEs, Your Lifts, Your Videos,
+ * then This Week So Far / Trophy Case / Work Leaderboard together.
+ */
+function MeTab({ me, version, openAwards }: { me: Person; version: number; openAwards: boolean }) {
+  const [recent, setRecent] = useState<Checkin[]>([]);
+  useEffect(() => { api.checkinHistory(me.id, 6).then(setRecent).catch(() => {}); }, [me.id, version]);
+  const place = useMyPlace(me);
+  const last = [...recent].filter(c => c.bodyweight != null).sort((a, b) => b.checkin_date.localeCompare(a.checkin_date))[0];
+  const g = parseGoal(me.goal_weight);
+  const goalTxt = !last || !g ? null : last.bodyweight! < g[0] ? `${Math.round((g[0] - last.bodyweight!) * 10) / 10} under your goal`
+    : last.bodyweight! > g[1] ? `${Math.round((last.bodyweight! - g[1]) * 10) / 10} over your goal` : 'in your goal range';
+  const rpes = recent.map(c => c.readiness).filter((n): n is number => n != null);
+  const avg = rpes.length ? Math.round(rpes.reduce((a, b) => a + b, 0) / rpes.length * 10) / 10 : null;
+  useEffect(() => { if (openAwards) setTimeout(() => document.getElementById('medalists')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 400); }, [openAwards]);
+  return (
+    <>
+      <Section id="bodyweight" title="Bodyweight" peek={last ? `${last.bodyweight} lb${goalTxt ? ` · ${goalTxt}` : ''}` : 'No weigh-ins yet'}>
+        <ProgressTab me={me} part="weight" />
+      </Section>
+      <Section id="rpes" title="Previous RPEs" peek={avg != null ? `Last 7 days: average ${avg}` : 'No check-ins this week'}>
+        <WeekStrip key={version} me={me} />
+      </Section>
+      <Section id="lifts" title="Your Lifts" peek="Your top sets over time">
+        <ProgressTab me={me} part="lifts" />
+      </Section>
+      <Section id="videos" title="Your Videos" peek="Bullpens filmed on @WrightStatePitching">
+        <MyVideos personId={me.id} showEmpty />
+      </Section>
+      <Section id="awards" title="This Week So Far, Trophy Case & Work Leaderboard" open={openAwards}
+        peek={place ? <span><b style={{ color: 'var(--gold)' }}>{place}</b> on the Work Leaderboard</span> : 'Your week, your medals and the Work Leaderboard'}>
+        <WeekSummary me={me} />
+        <TrophyCase me={me} />
+        <div className="card"><WorkLeaderboard me={me} /></div>
+        <div id="medalists" className="anchor"><Medalists me={me} /></div>
+      </Section>
+    </>
+  );
+}
+
 function WeekStrip({ me }: { me: Person }) {
   const today = isoDay();
   const [rows, setRows] = useState<Checkin[] | null>(null);
@@ -293,7 +329,7 @@ function WeekStrip({ me }: { me: Person }) {
   const by = new Map(rows.map(c => [c.checkin_date, c]));
   return (
     <div className="card">
-      <div className="row"><h2>This past week</h2><span className="small muted">RPE · weight</span></div>
+      <div className="row"><h2>Last 7 Days</h2><span className="small muted">RPE · weight</span></div>
       <div className="week-strip">
         {days.map(dt => {
           const c = by.get(dt);

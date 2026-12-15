@@ -11,6 +11,7 @@ interface Sum {
   firstW: number | null; lastW: number | null;
   sets: number; liftDays: number;
   sprints: SprintSession[];
+  points: number | null;
 }
 
 /** Check-in streak: consecutive days ending today (or yesterday, if today isn't in yet). */
@@ -36,7 +37,8 @@ export function WeekSummary({ me, recap }: { me: Person; recap?: boolean }) {
       api.checkinHistory(me.id, 75).catch(() => [] as Checkin[]),
       api.setLogs({ personId: me.id, from, to }).catch(() => [] as SetLog[]),
       api.sprintHistory(me.id).catch(() => [] as SprintSession[]),
-    ]).then(([cis, logs, sprints]) => {
+      to < '2026-12-14' ? Promise.resolve(null) : api.myWork(from, to).catch(() => null),   // points started Dec 14
+    ]).then(([cis, logs, sprints, work]) => {
       if (off) return;
       const inWeek = cis.filter(c => c.checkin_date >= from && c.checkin_date <= to).sort((a, b) => a.checkin_date.localeCompare(b.checkin_date));
       const ws = inWeek.filter(c => c.bodyweight != null);
@@ -49,6 +51,7 @@ export function WeekSummary({ me, recap }: { me: Person; recap?: boolean }) {
         sets: new Set(done.map(l => `${l.block_exercise_id}|${l.log_date}|${l.set_number}`)).size,
         liftDays: new Set(done.map(l => l.log_date)).size,
         sprints: sprints.filter(s => s.session_date >= from && s.session_date <= to),
+        points: work ? work.reduce((a, w) => a + w.pts, 0) + (work.some(w => w.perfect_week) ? 3 : 0) : null,
       });
     });
     return () => { off = true; };
@@ -60,8 +63,9 @@ export function WeekSummary({ me, recap }: { me: Person; recap?: boolean }) {
   const range = `${prettyDay(sum.from, { month: 'short', day: 'numeric' })} – ${prettyDay(sum.to, { month: 'short', day: 'numeric' })}`;
   return (
     <div className="card" style={{ gap: 10 }}>
-      <div className="row"><h2>{recap ? 'Your week' : 'This week so far'}</h2><span className="small muted">{range}</span></div>
+      <div className="row"><h2>{recap ? 'Your Week' : 'This Week So Far'}</h2><span className="small muted">{range}</span></div>
       <div className="week-sum">
+        {sum.points != null && <div><b>{sum.points}<span className="small muted">/30</span></b><span className="small muted">work points</span></div>}
         <div><b>{sum.checkins}<span className="small muted">/{recap ? 7 : sum.daysSoFar}</span></b><span className="small muted">check-ins</span></div>
         <div><b>{sum.streak ? `🔥 ${sum.streak}` : '0'}</b><span className="small muted">day streak</span></div>
         <div><b>{sum.lastW ?? '—'}{sum.lastW != null && <span className="small muted"> lb</span>}</b>

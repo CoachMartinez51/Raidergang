@@ -293,7 +293,7 @@ export function TrophyCase({ me }: { me: Person }) {
 
   return (
     <div className="card trophy-case">
-      <div className="row"><h2>Trophy case</h2><span className="small muted">{won.length} medal{won.length === 1 ? '' : 's'}</span></div>
+      <div className="row"><h2>Trophy Case</h2><span className="small muted">{won.length} medal{won.length === 1 ? '' : 's'}</span></div>
       <div className="trophy-totals">
         {totals.map(([k, n]) => (
           <div key={k} className={`trophy-total ${k} ${n ? '' : 'none'}`}>
@@ -305,7 +305,7 @@ export function TrophyCase({ me }: { me: Person }) {
       {won.length ? (
         <div className="chips">{won.map(h => <span key={`${h.sprint}|${h.session}`} className={`medal-chip ${h.medal}`}>{MEDAL_ICON[h.medal!]} {h.sprint} · {h.session} · {fmtTime(h.best)}</span>)}</div>
       ) : <span className="small muted">No medals yet. The 3 fastest times each testing week earn gold, silver and bronze.</span>}
-      <span className="small muted" style={{ letterSpacing: 1, textTransform: 'uppercase', marginTop: 4 }}>Personal records</span>
+      <span className="small muted" style={{ letterSpacing: 1, textTransform: 'uppercase', marginTop: 4 }}>Personal Records</span>
       <div className="trophy-prs">
         {SPRINTS.map(s => { const pr = prs.get(s); return (
           <div key={s}><span>{s}</span><b>{pr ? fmtTime(Number(pr.seconds)) : '—'}</b></div>

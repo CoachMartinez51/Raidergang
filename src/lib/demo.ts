@@ -3,7 +3,7 @@ import { computeSessions, computeSpotlight, type SprintResult } from './sprints'
 // app is connected to Supabase. Nothing here leaves the device.
 import type { Api } from './api';
 import type { Assignment, BlockExercise, LiftBlock, RehabSwitch, SetLog } from './lifts';
-import type { Announcement, SwapRequest, Category, Checkin, GoodsItem, Drill, Exercise, Goal, Group, Membership, Person } from './types';
+import type { Announcement, SwapRequest, WorkDay, Category, Checkin, GoodsItem, Drill, Exercise, Goal, Group, Membership, Person } from './types';
 import { addDays, isoDay } from './dates';
 import { KINDS, type ThrowDay, type ThrowKind, type ThrowLog, type ThrowProgram } from './throwing';
 
@@ -199,6 +199,27 @@ export function demoApi(): Api & { signInAs(email: string): void; demoAccounts()
       const p = load().people.find(x => x.id === personId);
       if (!p) return [];
       return (p.is_pitcher ? demoGoodsBase(personId) : []).map(g => (goodsOrder.has(g.id) ? { ...g, sort_order: goodsOrder.get(g.id)! } : g)).concat(goodsAdded.filter(g => g.person_id === personId)).filter(g => !goodsGone.has(g.id));
+    },
+    async workLeaderboard() {
+      const d = load();
+      const ath = d.people.filter(p => p.active && !p.is_coach && !p.is_individual_pro);
+      const pts = ath.map((p, i) => ({ p, pts: currentOf(d.checkins).filter(c => c.person_id === p.id && c.checkin_date >= '2026-12-14').length + (ath.length - i) * 3 }));
+      pts.sort((a, b) => b.pts - a.pts);
+      return pts.map(x => ({ place: pts.findIndex(y => y.pts === x.pts) + 1, person_id: x.p.id, name: `${x.p.first_name} ${x.p.last_name}`, points: x.pts }));
+    },
+    async myWork(from, to, personId) {
+      const d = load(); const me = personId ?? d.people.find(p => p.email === d.session)?.id;
+      const out: WorkDay[] = [];
+      for (let day = from; day <= to && day <= isoDay(); day = addDays(day, 1)) {
+        const ci = currentOf(d.checkins).some(c => c.person_id === me && c.checkin_date === day && c.bodyweight != null);
+        const wd = new Date(day + 'T12:00:00').getDay();
+        const lift = [1, 2, 4, 5].includes(wd);
+        const logged = lift ? (d.setLogs ?? []).filter(l => l.person_id === me && l.log_date === day).length : 0;
+        const pre = lift ? 21 : 0;
+        const l = Math.min(logged, pre);
+        out.push({ day, checkin: ci, lift_day: lift, prescribed: pre, logged: l, pts: (ci ? 1 : 0) + (!lift ? 0 : l >= pre ? 5 : l * 2 > pre ? 3 : 0), perfect_week: false });
+      }
+      return out;
     },
     async reorderGoods(ids) {
       ids.forEach((id, i) => { goodsOrder.set(id, (i + 1) * 10); const g = goodsAdded.find(x => x.id === id); if (g) g.sort_order = (i + 1) * 10; });
