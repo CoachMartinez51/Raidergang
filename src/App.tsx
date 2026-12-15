@@ -76,8 +76,22 @@ function newBackdrop() {
 newBackdrop();
 
 let linePick: string | null = null;
+/** Christmas loading screen: snow + a Santa hat on the R from Dec 14 through Dec 26; "Merry Christmas!" on the 25th. */
+const XMAS_FROM = '12-14', XMAS_TO = '12-26';
+function holiday(day: string) {
+  const md = day.slice(5);
+  return { snow: md >= XMAS_FROM && md <= XMAS_TO, christmas: md === '12-25' };
+}
+/** Snowflakes for the loading screen (positions fixed per app open). */
+const FLAKES = Array.from({ length: 70 }, () => ({
+  left: Math.random() * 100, size: [2, 2.5, 3, 3.5, 4, 5][Math.floor(Math.random() * 6)], op: 0.45 + Math.random() * 0.5,
+  fall: 7 + Math.random() * 8, sway: 3 + Math.random() * 3, delay: Math.random() * 15,
+}));
+
 function Greeting({ name, last }: { name: string | null; last: string | null }) {
+  const hol = holiday(isoDay());
   const [line] = useState(() => {
+    if (hol.christmas) return 'Merry Christmas!';
     const options = GREETINGS.filter(g => (name || !g.includes('{name}')) && (last || !g.includes('{last}')));
     // keep the same line when the screen re-renders after sign-in finishes
     if (!linePick || !options.includes(linePick)) linePick = options[Math.floor(Math.random() * options.length)];
@@ -102,8 +116,21 @@ function Greeting({ name, last }: { name: string | null; last: string | null }) 
   return (
     <div className="splash" style={{ background: BACKDROPS[backdropPick] }}>
       <div className="splash-fade" />
+      {hol.snow && (
+        <div className="snow" aria-hidden="true">
+          {FLAKES.map((f, i) => (
+            <span key={i} className="flake" style={{
+              left: `${f.left}%`, width: f.size, height: f.size, opacity: f.op,
+              animationDuration: `${f.fall}s, ${f.sway}s`, animationDelay: `-${f.delay}s, -${f.delay % f.sway}s`,
+            }} />
+          ))}
+        </div>
+      )}
       <div className="splash-mid">
-        <img className="splash-logo" src="/raidergang-logo.png" alt="Raidergang · Wright State Baseball" />
+        <div className="splash-logo">
+          <img src="/raidergang-logo.png" alt="Raidergang · Wright State Baseball" />
+          {hol.snow && <img className="santa-hat" src="/santa-hat.svg" alt="" />}
+        </div>
         <div className="splash-line">
         {parts.map((p, i) => p === '{name}' || p === '{last}'
           ? <span key={i} style={{ color: 'var(--gold)' }}>{p === '{name}' ? name : last}</span>
