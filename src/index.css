@@ -380,7 +380,7 @@ select.input option { background: var(--card); }
 .splash-logo { position: relative; width: 250px; max-width: 72%; filter: drop-shadow(0 4px 14px rgba(0,0,0,.6)); opacity: 0; animation: splashIn .7s ease-out .35s forwards; }
 .splash-logo > img:first-child { display: block; width: 100%; height: auto; }
 /* Santa hat sitting on the first R of RAIDERGANG (R is ~11%-18.5% across the logo) */
-.santa-hat { position: absolute; left: 8.1%; top: -26%; width: 13.7%; height: auto; transform: rotate(14deg); transform-origin: 58% 41%; }
+.santa-hat { position: absolute; left: 5.8%; top: -26%; width: 13.7%; height: auto; transform: rotate(14deg); transform-origin: 58% 41%; }
 .snow { position: absolute; inset: 0; pointer-events: none; }
 .flake { position: absolute; top: -10px; border-radius: 50%; background: #fff; animation-name: flakeFall, flakeSway; animation-timing-function: linear, ease-in-out; animation-iteration-count: infinite, infinite; animation-direction: normal, alternate; }
 @keyframes flakeFall { from { transform: translateY(-20px); } to { transform: translateY(110vh); } }
