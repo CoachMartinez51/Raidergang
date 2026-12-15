@@ -4,7 +4,7 @@
 --   Lift: every set logged ................... 5
 --   Perfect week (Mon–Sun: all 7 check-ins
 --   and every lift that week logged fully) ... +3      → 30 max in a 4-lift week
--- Points count from WORK_START (Mon Dec 14, 2026). Pros / individual athletes and coaches aren't on the board.
+-- Points count from _work_start() (stage 25: Mon Nov 23, 2026, when the app began). Pros / individual athletes and coaches aren't on the board.
 -- Throwing isn't counted. Safe to re-run.
 
 create or replace function public._work_start() returns date language sql immutable as $$ select date '2026-12-14' $$;

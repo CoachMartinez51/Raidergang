@@ -37,7 +37,7 @@ export function WeekSummary({ me, recap }: { me: Person; recap?: boolean }) {
       api.checkinHistory(me.id, 75).catch(() => [] as Checkin[]),
       api.setLogs({ personId: me.id, from, to }).catch(() => [] as SetLog[]),
       api.sprintHistory(me.id).catch(() => [] as SprintSession[]),
-      to < '2026-12-14' ? Promise.resolve(null) : api.myWork(from, to).catch(() => null),   // points started Dec 14
+      to < '2026-11-23' ? Promise.resolve(null) : api.myWork(from, to).catch(() => null),   // points count from Nov 23 (app launch)
     ]).then(([cis, logs, sprints, work]) => {
       if (off) return;
       const inWeek = cis.filter(c => c.checkin_date >= from && c.checkin_date <= to).sort((a, b) => a.checkin_date.localeCompare(b.checkin_date));
