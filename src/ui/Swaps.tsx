@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import { prettyDay } from '../lib/dates';
 import { fullName, type Person, type SwapRequest } from '../lib/types';
 import { ErrorMsg } from './common';
+import { Section } from './Work';
 
 const REASONS: [SwapRequest['reason'], string][] = [['pain', 'It hurts'], ['equipment', 'No equipment'], ['other', 'Other']];
 const reasonText = (r: SwapRequest['reason']) => REASONS.find(x => x[0] === r)?.[1] ?? r;
@@ -62,8 +63,7 @@ export function SwapInbox({ me, people, onOpen }: { me: Person; people: Person[]
     catch (e) { setError((e as Error).message); }
   };
   return (
-    <div className="card" style={{ gap: 10, borderColor: 'var(--gold)' }}>
-      <div className="row"><h2>🔁 Swap requests</h2><span className="small muted">{list.length} open</span></div>
+    <Section id="coach-swaps" title="🔁 Swap Requests" peek={`${list.length} open`} defaultOpen accent>
       {list.map(r => {
         const p = people.find(x => x.id === r.person_id);
         return (
@@ -84,6 +84,6 @@ export function SwapInbox({ me, people, onOpen }: { me: Person; people: Person[]
       })}
       <span className="small muted">To change it for good, edit his lift (roster card → Lift block → Make his own copy) or turn on the rehab option.</span>
       <ErrorMsg error={error} />
-    </div>
+    </Section>
   );
 }

@@ -61,6 +61,13 @@ export function WorkLeaderboard({ me }: { me: Person }) {
   );
 }
 
+/** Leader line for a section peek: "1st Nate Shaw · 47 pts". */
+export function useLeader() {
+  const [txt, setTxt] = useState<string | null>(null);
+  useEffect(() => { api.workLeaderboard().then(r => { const t = r?.[0]; setTxt(t ? `1st ${t.name} · ${t.points} pts` : null); }).catch(() => {}); }, []);
+  return txt;
+}
+
 /** Your place for the section peek: "6th · 112 pts". */
 export function useMyPlace(me: Person) {
   const [txt, setTxt] = useState<string | null>(null);
@@ -74,13 +81,15 @@ export function useMyPlace(me: Person) {
 }
 
 /** A tap-to-open section with a one-line peek. Remembers open/closed on this phone. */
-export function Section({ id, title, peek, children, open: forced }: { id: string; title: string; peek?: ReactNode; children: ReactNode; open?: boolean }) {
+export function Section({ id, title, peek, children, open: forced, defaultOpen = false, accent }: {
+  id: string; title: string; peek?: ReactNode; children: ReactNode; open?: boolean; defaultOpen?: boolean; accent?: boolean;
+}) {
   const key = `rg-me-${id}`;
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) === '1'; } catch { return false; } });
+  const [open, setOpen] = useState(() => { try { const v = localStorage.getItem(key); return v == null ? defaultOpen : v === '1'; } catch { return defaultOpen; } });
   useEffect(() => { if (forced) setOpen(true); }, [forced]);
   const toggle = () => setOpen(o => { try { localStorage.setItem(key, o ? '0' : '1'); } catch { /* ignore */ } return !o; });
   return (
-    <section id={id} className={`me-sec anchor ${open ? 'open' : ''}`}>
+    <section id={id} className={`me-sec anchor ${open ? 'open' : ''} ${accent ? 'accent' : ''}`}>
       <button className="me-sec-head" aria-expanded={open} onClick={toggle}>
         <span className="me-sec-text"><span className="me-sec-title">{title}</span>{peek && <span className="me-sec-peek">{peek}</span>}</span>
         <span className="me-sec-arrow" aria-hidden="true">{open ? '▾' : '▸'}</span>

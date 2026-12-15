@@ -4,6 +4,7 @@ import { addDays, isoDay, prettyDay } from '../lib/dates';
 import { isoWeekday } from '../lib/lifts';
 import type { Announcement, Person } from '../lib/types';
 import { ErrorMsg } from './common';
+import { Section } from './Work';
 
 /** Athlete Today: the coach's note(s) for today. Small; nothing shows when there isn't one. */
 export function AnnouncementBanner({ day }: { day: string }) {
@@ -73,8 +74,7 @@ export function AnnouncementComposer({ me, people }: { me: Person; people: Perso
   };
 
   return (
-    <div className="card" style={{ gap: 8 }}>
-      <div className="row"><h2>📣 Announcement</h2><span className="small muted">Shows at the top of every athlete's Today</span></div>
+    <Section id="coach-announce" title="📣 Announcement" peek={live.length ? `${live.length} showing: “${live[0].body.slice(0, 48)}${live[0].body.length > 48 ? '…' : ''}”` : 'Post a note to the top of every athlete\'s Today'}>
       {live.map(a => (
         <div key={a.id} className="announce-item" style={{ alignItems: 'flex-start' }}>
           <span className="announce-tag">{when(a)} · {who(a.created_by)}</span>
@@ -117,6 +117,6 @@ export function AnnouncementComposer({ me, people }: { me: Person; people: Perso
       )}
       {msg && <div className="small" style={{ color: 'var(--green-text)' }}>{msg}</div>}
       <ErrorMsg error={error} />
-    </div>
+    </Section>
   );
 }

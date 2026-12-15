@@ -499,3 +499,5 @@ select.input option { background: var(--card); }
 .work-name { flex: 1; font-weight: 600; min-width: 0; }
 .work-row b { font-family: 'Space Grotesk', Inter, sans-serif; font-size: 16px; }
 .work-gap { text-align: center; color: var(--faint); font-size: 13px; }
+.me-sec.accent { border-color: #7A3B32; }
+.me-sec.accent.gold { border-color: var(--gold); }

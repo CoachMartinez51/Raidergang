@@ -9,6 +9,7 @@ import type { ThrowAssignment, ThrowDay, ThrowLog } from '../lib/throwing';
 import { fullName, type Checkin, type Person } from '../lib/types';
 import { RpeBadge } from '../ui/common';
 import { Medalists } from '../ui/Sprints';
+import { Section, useLeader, WorkLeaderboard } from '../ui/Work';
 import type { RosterData } from './CoachHome';
 
 interface DayData {
@@ -37,6 +38,7 @@ export function CoachToday({ me, data, onOpen, go }: {
   }, [today]);
 
   const athletes = data.people.filter(p => p.active && !p.is_coach).sort((a, b) => a.last_name.localeCompare(b.last_name));
+  const leader = useLeader();
   if (!d) return <div className="small muted">Loading today…</div>;
 
   // Check-ins
@@ -67,20 +69,22 @@ export function CoachToday({ me, data, onOpen, go }: {
     <div className="stat"><b>{n}<span className="muted"> / {of}</span></b><span>{label}</span></div>
   );
 
+  const notYet = lifting.filter(r => !r.n);
+  const notThrown = throwers.filter(r => !r.log?.done);
   return (
     <>
       <div className="row"><h2 style={{ margin: 0, fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 22 }}>{prettyDay(today, { weekday: 'long', month: 'short', day: 'numeric' })}</h2></div>
-      <AnnouncementComposer me={me} people={data.people} />
-      <HeadsUp athletes={athletes} onOpen={onOpen} />
-      <SwapInbox me={me} people={data.people} onOpen={onOpen} />
       <div className="stat-row">
         <Stat n={athletes.length - notIn.length} of={athletes.length} label="checked in" />
         <Stat n={liftedN} of={lifting.length} label="lifted" />
         <Stat n={thrownN} of={throwers.length} label="threw (checked off)" />
       </div>
+      <HeadsUp athletes={athletes} onOpen={onOpen} />
+      <SwapInbox me={me} people={data.people} onOpen={onOpen} />
+      <AnnouncementComposer me={me} people={data.people} />
 
-      <div className="card" style={{ gap: 10 }}>
-        <div className="row"><h2>Check-ins</h2><button className="link-btn" onClick={() => go('checkins')}>All check-ins ›</button></div>
+      <Section id="coach-checkins" title="Check-Ins"
+        peek={<>{athletes.length - notIn.length} of {athletes.length} in{low.length ? <> · <b style={{ color: 'var(--gold)' }}>{low.length} at RPE {RPE_FLAG_AT} or below</b></> : ''}</>}>
         {low.length > 0 && (
           <div className="flag-box">
             <span className="small" style={{ fontWeight: 700 }}>RPE {RPE_FLAG_AT} or below</span>
@@ -93,29 +97,31 @@ export function CoachToday({ me, data, onOpen, go }: {
             <div className="chips">{notIn.map(p => <Name key={p.id} p={p} />)}</div>
           </>
         ) : <span className="small" style={{ color: 'var(--green-text)' }}>✓ Everyone has checked in.</span>}
-      </div>
+        <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => go('checkins')}>All check-ins ›</button>
+      </Section>
 
-      <div className="card" style={{ gap: 10 }}>
-        <div className="row"><h2>Lifts</h2><button className="link-btn" onClick={() => go('lifts')}>Who lifted ›</button></div>
+      <Section id="coach-lifts" title="Lifts"
+        peek={!lifting.length ? 'No lift scheduled today' : `${liftedN} of ${lifting.length} logged · ${lifting[0].s!.block.name} Wk ${lifting[0].s!.week}`}>
         {!lifting.length ? <span className="small muted">No lift scheduled today.</span> : (
           <>
             <span className="small muted">{lifting[0].s!.block.name} · Week {lifting[0].s!.week} · {lifting[0].s!.day!.label}</span>
-            {lifting.some(r => !r.n) ? (
+            {notYet.length ? (
               <>
-                <span className="small muted">Haven't logged a set yet ({lifting.filter(r => !r.n).length})</span>
-                <div className="chips">{lifting.filter(r => !r.n).map(r => <Name key={r.p.id} p={r.p} />)}</div>
+                <span className="small muted">Haven't logged a set yet ({notYet.length})</span>
+                <div className="chips">{notYet.map(r => <Name key={r.p.id} p={r.p} />)}</div>
               </>
             ) : <span className="small" style={{ color: 'var(--green-text)' }}>✓ Everyone has logged.</span>}
           </>
         )}
-      </div>
+        <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => go('lifts')}>Who lifted ›</button>
+      </Section>
 
-      <div className="card" style={{ gap: 10 }}>
-        <div className="row"><h2>Throwing</h2><button className="link-btn" onClick={() => go('throwing')}>Throw logs ›</button></div>
-        {!throwers.length ? <span className="small muted">Nobody is scheduled to throw today.</span> : throwers.some(r => !r.log?.done) && (
+      <Section id="coach-throwing" title="Throwing"
+        peek={!throwers.length ? 'Nobody throws today' : `${thrownN} of ${throwers.length} checked off${notes.length ? ` · ${notes.length} note${notes.length === 1 ? '' : 's'}` : ''}`}>
+        {!throwers.length ? <span className="small muted">Nobody is scheduled to throw today.</span> : notThrown.length > 0 && (
           <>
-            <span className="small muted">Not checked off yet ({throwers.filter(r => !r.log?.done).length})</span>
-            <div className="chips">{throwers.filter(r => !r.log?.done).map(r => <Name key={r.p.id} p={r.p} />)}</div>
+            <span className="small muted">Not checked off yet ({notThrown.length})</span>
+            <div className="chips">{notThrown.map(r => <Name key={r.p.id} p={r.p} />)}</div>
           </>
         )}
         {notes.length > 0 && <span className="small muted">How it felt</span>}
@@ -128,9 +134,16 @@ export function CoachToday({ me, data, onOpen, go }: {
             </div>
           );
         })}
-      </div>
+        <button className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => go('throwing')}>Throw logs ›</button>
+      </Section>
 
-      <Medalists me={me} />
+      <Section id="coach-work" title="Work Leaderboard" peek={leader ?? 'Points for check-ins and lifts'}>
+        <WorkLeaderboard me={me} />
+      </Section>
+
+      <Section id="coach-medalists" title="The Medalists" peek="This week's sprint board and medals">
+        <Medalists me={me} />
+      </Section>
     </>
   );
 }
@@ -164,14 +177,13 @@ function HeadsUp({ athletes, onOpen }: { athletes: Person[]; onOpen: (p: Person)
   }
   if (!rows.length) return null;
   return (
-    <div className="card" style={{ gap: 6, borderColor: '#7A3B32' }}>
-      <div className="row"><h2>⚠️ Heads up</h2><span className="small muted">Worth a check-in conversation</span></div>
+    <Section id="coach-headsup" title="⚠️ Heads Up" peek={`${rows.length} worth a conversation`} defaultOpen accent>
       {rows.map((r, i) => (
         <div key={i} className="heads-up-row">
           <button className="name-chip" onClick={() => onOpen(r.p)}>{fullName(r.p)}</button>
           <span className="small">{r.text}</span>
         </div>
       ))}
-    </div>
+    </Section>
   );
 }
