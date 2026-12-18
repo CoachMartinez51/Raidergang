@@ -2,8 +2,9 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { addDays, isoDay, prettyDay } from '../lib/dates';
 import {
-  exName, isoWeekday, rehabName, rehabVideo, rxText, scheduleFor, setHasValue, setText, WEEKDAY_LONG,
+  exName, isoWeekday, rehabName, rehabVideo, rxText, scheduleFor, setText, WEEKDAY_LONG,
   type Assignment, type LiftBlock, type SetLog,
+  countedSets, countedDone,
 } from '../lib/lifts';
 import { fullName, type Person } from '../lib/types';
 import { ErrorMsg } from '../ui/common';
@@ -47,8 +48,8 @@ function WhoLifted({ data, blocks, assignments }: { data: RosterData; blocks: Li
   const rows = athletes.map(p => {
     const s = scheduleFor(day, assignments.filter(a => a.person_id === p.id), blocks);
     const mine = (logs ?? []).filter(l => l.person_id === p.id);
-    const total = s?.day ? s.day.exercises.reduce((n, e) => n + (e.weeks[s.week - 1] ? (e.log_type === 'done' ? 1 : e.weeks[s.week - 1]!.sets) : 0), 0) : 0;
-    const logged = mine.filter(setHasValue).length;
+    const total = s?.day ? s.day.exercises.reduce((n, e) => n + countedSets(e, s.week), 0) : 0;
+    const logged = s?.day ? countedDone(s.day.exercises, s.week, mine) : 0;
     return { p, s, mine, total, logged };
   }).filter(r => r.s?.day).sort((a, b) => (b.logged / (b.total || 1)) - (a.logged / (a.total || 1)) || a.p.last_name.localeCompare(b.p.last_name));
   const isToday = day === isoDay();

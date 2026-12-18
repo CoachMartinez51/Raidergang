@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api';
 import { addDays, isoDay, prettyDay } from '../lib/dates';
 import {
-  ADDON_COLOR, ADDON_OPTIONS, rehabName, rehabVideo, ALT_OPTIONS, amountMode, type AddonOption, dateFor, groupBlocks, pairing, exName, exVideo, isoWeekday, prescription, rxText, scheduleFor, setHasValue, setText, WEEKDAY_SHORT,
+  ADDON_COLOR, ADDON_OPTIONS, rehabName, rehabVideo, ALT_OPTIONS, amountMode, countedSets, countedDone, type AddonOption, dateFor, groupBlocks, pairing, exName, exVideo, isoWeekday, prescription, rxText, scheduleFor, setHasValue, setText, WEEKDAY_SHORT,
   type AltOption, type Assignment, type BlockDay, type BlockExercise, type LiftBlock, type RehabSwitch, type Scheduled, type SetLog,
 } from '../lib/lifts';
 import type { Person } from '../lib/types';
@@ -114,8 +114,8 @@ function MeatshackCard({ me, day, week, date, data, onLogged, onSwap }: {
         <div className="row">
           <h2>The Meatshack</h2>
           {(() => {
-            const total = day.exercises.reduce((n, e) => n + (prescription(e, week) ? (e.log_type === 'done' && amountMode(prescription(e, week)!.reps) == null ? 1 : prescription(e, week)!.sets) : 0), 0);
-            const done = new Set(todays.filter(setHasValue).map(l => `${l.block_exercise_id}|${l.set_number}`)).size;
+            const total = day.exercises.reduce((n, e) => n + countedSets(e, week), 0);
+            const done = countedDone(day.exercises, week, todays);
             return total > 0 && done >= total ? <span className="pill-green">✓ Done</span> : <span className="small muted">{total ? `${done} / ${total} sets` : ''}</span>;
           })()}
         </div>

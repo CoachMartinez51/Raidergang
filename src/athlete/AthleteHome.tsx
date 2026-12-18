@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { addDays, isoDay, prettyDay } from '../lib/dates';
-import { scheduleFor, setHasValue, type BlockDay, type Scheduled, type SetLog } from '../lib/lifts';
+import { countedDone, countedSets, scheduleFor, type BlockDay, type Scheduled, type SetLog } from '../lib/lifts';
 import { rpeColor, rpeText } from '../lib/rpe';
 import { sprintOfWeek, fmtTime, type SprintResult } from '../lib/sprints';
 import type { Checkin, Goal, GoalKind, GoodsItem, Person } from '../lib/types';
@@ -130,9 +130,8 @@ function Agenda({ me, go }: { me: Person; go: (t: Target) => void }) {
   const sprintToday = sprint ? d.sprints.filter(r => r.sprint === sprint && r.run_date === today) : [];
   const bestToday = sprintToday.length ? Math.min(...sprintToday.map(r => Number(r.seconds))) : null;
 
-  const totalSets = day ? day.exercises.reduce((n, e) => n + (e.weeks[week - 1]?.sets ?? 0), 0) : 0;
-  const doneSets = day ? new Set(d.logs.filter(l => day.exercises.some(e => e.id === l.block_exercise_id) && setHasValue(l))
-    .map(l => `${l.block_exercise_id}|${l.set_number}`)).size : 0;
+  const totalSets = day ? day.exercises.reduce((n, e) => n + countedSets(e, week), 0) : 0;
+  const doneSets = day ? countedDone(day.exercises, week, d.logs) : 0;
   const gDay = goodsDayFor(today);
   const goodsCount = d.goods.filter(g => g.day === gDay || (g.day !== 'A' && g.day !== 'B')).length;
 

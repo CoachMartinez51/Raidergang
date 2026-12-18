@@ -180,6 +180,25 @@ export function prescription(e: BlockExercise, week: number): WeekRx | null {
   return e.weeks[week - 1] ?? null;
 }
 
+/** Sets that count toward "x / y sets" and Work points. A check-off item with nothing to enter per set
+ *  (no AMRAP / ALAP) is one checkbox, so it counts as 1 — same rule as the server (_work_days). */
+export function countedSets(e: BlockExercise, week: number): number {
+  const w = prescription(e, week);
+  if (!w) return 0;
+  const n = Math.max(0, w.sets ?? 0);
+  return e.log_type === 'done' && amountMode(w.reps) == null ? Math.min(n, 1) : n;
+}
+
+/** Distinct sets logged toward countedSets for this day's exercises. */
+export function countedDone(exercises: BlockExercise[], week: number, logs: SetLog[]): number {
+  const keys = new Set<string>();
+  for (const l of logs) {
+    const e = exercises.find(x => x.id === l.block_exercise_id);
+    if (e && setHasValue(l) && l.set_number >= 1 && l.set_number <= countedSets(e, week)) keys.add(`${l.block_exercise_id}|${l.set_number}`);
+  }
+  return keys.size;
+}
+
 export function rxText(e: BlockExercise, week: number): string {
   const w = prescription(e, week);
   if (!w) return '';
