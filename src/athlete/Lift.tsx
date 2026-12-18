@@ -114,7 +114,7 @@ function MeatshackCard({ me, day, week, date, data, onLogged, onSwap }: {
         <div className="row">
           <h2>The Meatshack</h2>
           {(() => {
-            const total = day.exercises.reduce((n, e) => n + (prescription(e, week) ? (e.log_type === 'done' ? 1 : prescription(e, week)!.sets) : 0), 0);
+            const total = day.exercises.reduce((n, e) => n + (prescription(e, week) ? (e.log_type === 'done' && amountMode(prescription(e, week)!.reps) == null ? 1 : prescription(e, week)!.sets) : 0), 0);
             const done = new Set(todays.filter(setHasValue).map(l => `${l.block_exercise_id}|${l.set_number}`)).size;
             return total > 0 && done >= total ? <span className="pill-green">✓ Done</span> : <span className="small muted">{total ? `${done} / ${total} sets` : ''}</span>;
           })()}
